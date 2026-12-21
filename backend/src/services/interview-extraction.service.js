@@ -1,9 +1,8 @@
 const { randomUUID } = require("node:crypto");
-const { recordCandidateActivity } =
-  require("./candidate-activity.service");
+const { recordCandidateActivity } = require("./candidate-activity.service");
 const {
   interviewExtractionOutputSchema,
-  reviewedInterviewExtractionSchema
+  reviewedInterviewExtractionSchema,
 } = require("../validators/interview-extraction.validators");
 
 const EXTRACTION_SELECT = {
@@ -36,20 +35,24 @@ const EXTRACTION_SELECT = {
   confirmedAt: true,
   confirmedById: true,
   createdAt: true,
-  updatedAt: true
+  updatedAt: true,
 };
 const DEFAULT_EXTRACTION_TIMEOUT_MS = 120000;
 
 function getExtractionTimeoutMs(configuredTimeoutMs) {
-  const rawTimeout = configuredTimeoutMs === undefined
-    ? process.env.INTERVIEW_EXTRACTION_TIMEOUT_MS
-    : configuredTimeoutMs;
-  const timeoutMs = rawTimeout === undefined
-    ? DEFAULT_EXTRACTION_TIMEOUT_MS
-    : Number(rawTimeout);
+  const rawTimeout =
+    configuredTimeoutMs === undefined
+      ? process.env.INTERVIEW_EXTRACTION_TIMEOUT_MS
+      : configuredTimeoutMs;
+  const timeoutMs =
+    rawTimeout === undefined
+      ? DEFAULT_EXTRACTION_TIMEOUT_MS
+      : Number(rawTimeout);
 
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1) {
-    throw new Error("INTERVIEW_EXTRACTION_TIMEOUT_MS must be a positive integer");
+    throw new Error(
+      "INTERVIEW_EXTRACTION_TIMEOUT_MS must be a positive integer",
+    );
   }
 
   return timeoutMs;
@@ -87,16 +90,16 @@ function explicitlyStatesRating(score, evidence) {
     "seven",
     "eight",
     "nine",
-    "ten"
+    "ten",
   ];
   const value = `(?:${score}|${numberWords[score]})`;
   const outOfTen = new RegExp(
     `\\b${value}\\s*(?:\\/\\s*10|out\\s+of\\s+(?:10|ten))\\b`,
-    "i"
+    "i",
   );
   const explicitRating = new RegExp(
     `\\b(?:rate(?:d|s|ing)?|rating|score|give|gave)\\b[^.!?\\n]{0,40}\\b${value}\\b`,
-    "i"
+    "i",
   );
   return outOfTen.test(evidence) || explicitRating.test(evidence);
 }
@@ -108,43 +111,48 @@ function toResponse(extraction) {
     assessmentId: extraction.assessmentId,
     audioId: extraction.audioNoteId,
     status: extraction.status,
-    proposed: extraction.proposedCandidateDetails === null
-      ? null
-      : {
-        candidateDetails: extraction.proposedCandidateDetails,
-        answers: extraction.proposedAnswers,
-        hrFeedback: extraction.proposedHrFeedback === null
-          ? null
-          : {
-            text: extraction.proposedHrFeedback,
-            evidence: extraction.proposedHrFeedbackEvidence
+    proposed:
+      extraction.proposedCandidateDetails === null
+        ? null
+        : {
+            candidateDetails: extraction.proposedCandidateDetails,
+            answers: extraction.proposedAnswers,
+            hrFeedback:
+              extraction.proposedHrFeedback === null
+                ? null
+                : {
+                    text: extraction.proposedHrFeedback,
+                    evidence: extraction.proposedHrFeedbackEvidence,
+                  },
+            overallRating:
+              extraction.proposedOverallRating === null
+                ? null
+                : {
+                    score: extraction.proposedOverallRating,
+                    reason: extraction.proposedRatingReason,
+                    evidence: extraction.proposedRatingEvidence,
+                  },
           },
-        overallRating: extraction.proposedOverallRating === null
-          ? null
-          : {
-            score: extraction.proposedOverallRating,
-            reason: extraction.proposedRatingReason,
-            evidence: extraction.proposedRatingEvidence
-          }
-      },
     reviewed: extraction.reviewedAt
       ? {
-        candidateDetails: extraction.reviewedCandidateDetails,
-        answers: extraction.reviewedAnswers,
-        hrFeedback: extraction.reviewedHrFeedback === null
-          ? null
-          : {
-            text: extraction.reviewedHrFeedback,
-            evidence: extraction.reviewedHrFeedbackEvidence
-          },
-        overallRating: extraction.reviewedOverallRating === null
-          ? null
-          : {
-            score: extraction.reviewedOverallRating,
-            reason: extraction.reviewedRatingReason,
-            evidence: extraction.reviewedRatingEvidence
-          }
-      }
+          candidateDetails: extraction.reviewedCandidateDetails,
+          answers: extraction.reviewedAnswers,
+          hrFeedback:
+            extraction.reviewedHrFeedback === null
+              ? null
+              : {
+                  text: extraction.reviewedHrFeedback,
+                  evidence: extraction.reviewedHrFeedbackEvidence,
+                },
+          overallRating:
+            extraction.reviewedOverallRating === null
+              ? null
+              : {
+                  score: extraction.reviewedOverallRating,
+                  reason: extraction.reviewedRatingReason,
+                  evidence: extraction.reviewedRatingEvidence,
+                },
+        }
       : null,
     provider: extraction.provider,
     model: extraction.model,
@@ -154,14 +162,14 @@ function toResponse(extraction) {
     reviewedAt: extraction.reviewedAt,
     confirmedAt: extraction.confirmedAt,
     createdAt: extraction.createdAt,
-    updatedAt: extraction.updatedAt
+    updatedAt: extraction.updatedAt,
   };
 }
 
 function createInterviewExtractionService({
   prismaClient,
   extractor = null,
-  extractionTimeoutMs: configuredTimeoutMs
+  extractionTimeoutMs: configuredTimeoutMs,
 }) {
   const timeoutMs = getExtractionTimeoutMs(configuredTimeoutMs);
   const activeRuns = new Map();
@@ -178,11 +186,11 @@ function createInterviewExtractionService({
             questionText: true,
             displayOrder: true,
             status: true,
-            interviewQuestionId: true
+            interviewQuestionId: true,
           },
-          orderBy: { displayOrder: "asc" }
-        }
-      }
+          orderBy: { displayOrder: "asc" },
+        },
+      },
     });
     if (!assessment) {
       return null;
@@ -194,8 +202,8 @@ function createInterviewExtractionService({
         id: true,
         assessmentId: true,
         transcriptionStatus: true,
-        transcript: true
-      }
+        transcript: true,
+      },
     });
     return audioNote ? { assessment, audioNote } : null;
   }
@@ -203,7 +211,7 @@ function createInterviewExtractionService({
   async function getRecord(audioNoteId) {
     return prismaClient.interviewExtraction.findUnique({
       where: { audioNoteId },
-      select: EXTRACTION_SELECT
+      select: EXTRACTION_SELECT,
     });
   }
 
@@ -212,59 +220,54 @@ function createInterviewExtractionService({
       where: {
         id: extractionId,
         status: "PROCESSING",
-        runId
+        runId,
       },
       data: {
         status: "FAILED",
         errorCode,
-        runId: null
-      }
+        runId: null,
+      },
     });
   }
 
   function toPublicProviderError(error) {
     const code = error && error.code;
     if (code === "INTERVIEW_EXTRACTION_TIMEOUT") {
-      return createExtractionError(
-        504,
-        code,
-        "Interview extraction timed out"
-      );
+      return createExtractionError(504, code, "Interview extraction timed out");
     }
     if (code === "INTERVIEW_EXTRACTION_RATE_LIMITED") {
       return createExtractionError(
         429,
         code,
-        "Interview extraction is temporarily rate limited"
+        "Interview extraction is temporarily rate limited",
       );
     }
     if (code === "INTERVIEW_EXTRACTION_UNAVAILABLE") {
       return createExtractionError(
         503,
         code,
-        "Interview extraction is unavailable"
+        "Interview extraction is unavailable",
       );
     }
     if (code === "INTERVIEW_EXTRACTION_INVALID_OUTPUT") {
       return createExtractionError(
         502,
         code,
-        "The extraction provider returned invalid data"
+        "The extraction provider returned invalid data",
       );
     }
 
     return createExtractionError(
       502,
       "INTERVIEW_EXTRACTION_FAILED",
-      "Interview extraction failed"
+      "Interview extraction failed",
     );
   }
 
   function validateEvidence(data, transcript, questions) {
-    const questionById = new Map(questions.map((question) => [
-      question.id,
-      question
-    ]));
+    const questionById = new Map(
+      questions.map((question) => [question.id, question]),
+    );
     const details = data.candidateDetails;
     for (const value of Object.values(details)) {
       if (value !== null && !containsTranscriptEvidence(transcript, value)) {
@@ -278,23 +281,29 @@ function createInterviewExtractionService({
       }
       if (answer.matchStatus === "MATCHED") {
         const preparedQuestion = questionById.get(answer.assessmentQuestionId);
-        if (!preparedQuestion
-            || normalizeText(preparedQuestion.questionText)
-              !== normalizeText(answer.questionText)) {
+        if (
+          !preparedQuestion ||
+          normalizeText(preparedQuestion.questionText) !==
+            normalizeText(answer.questionText)
+        ) {
           return false;
         }
       }
     }
-    if (data.hrFeedback
-        && !containsTranscriptEvidence(transcript, data.hrFeedback.evidence)) {
+    if (
+      data.hrFeedback &&
+      !containsTranscriptEvidence(transcript, data.hrFeedback.evidence)
+    ) {
       return false;
     }
-    if (data.overallRating
-        && (!containsTranscriptEvidence(transcript, data.overallRating.evidence)
-          || !explicitlyStatesRating(
-            data.overallRating.score,
-            data.overallRating.evidence
-          ))) {
+    if (
+      data.overallRating &&
+      (!containsTranscriptEvidence(transcript, data.overallRating.evidence) ||
+        !explicitlyStatesRating(
+          data.overallRating.score,
+          data.overallRating.evidence,
+        ))
+    ) {
       return false;
     }
 
@@ -310,9 +319,9 @@ function createInterviewExtractionService({
             candidateId: context.assessment.candidateId,
             assessmentId: context.assessment.id,
             audioNoteId: context.audioNote.id,
-            status: "PENDING"
+            status: "PENDING",
           },
-          select: EXTRACTION_SELECT
+          select: EXTRACTION_SELECT,
         });
       } catch (error) {
         if (error.code !== "P2002") {
@@ -328,11 +337,14 @@ function createInterviewExtractionService({
     if (existing.status === "COMPLETED") {
       return { extraction: existing, claimed: false };
     }
-    if (existing.status === "PROCESSING" || activeRuns.has(context.audioNote.id)) {
+    if (
+      existing.status === "PROCESSING" ||
+      activeRuns.has(context.audioNote.id)
+    ) {
       throw createExtractionError(
         409,
         "INTERVIEW_EXTRACTION_IN_PROGRESS",
-        "Interview extraction is already in progress"
+        "Interview extraction is already in progress",
       );
     }
 
@@ -341,7 +353,7 @@ function createInterviewExtractionService({
     const claim = await prismaClient.interviewExtraction.updateMany({
       where: {
         id: existing.id,
-        status: { in: ["PENDING", "FAILED"] }
+        status: { in: ["PENDING", "FAILED"] },
       },
       data: {
         status: "PROCESSING",
@@ -362,8 +374,8 @@ function createInterviewExtractionService({
         reviewedAt: null,
         reviewedById: null,
         confirmedAt: null,
-        confirmedById: null
-      }
+        confirmedById: null,
+      },
     });
     if (claim.count !== 1) {
       const current = await getRecord(context.audioNote.id);
@@ -373,7 +385,7 @@ function createInterviewExtractionService({
       throw createExtractionError(
         409,
         "INTERVIEW_EXTRACTION_IN_PROGRESS",
-        "Interview extraction is already in progress"
+        "Interview extraction is already in progress",
       );
     }
 
@@ -381,7 +393,7 @@ function createInterviewExtractionService({
       extraction: { ...existing, id: existing.id },
       claimed: true,
       runId,
-      startedAt
+      startedAt,
     };
   }
 
@@ -390,14 +402,14 @@ function createInterviewExtractionService({
     runId,
     generated,
     startedAt,
-    { candidateId, assessmentId, audioId }
+    { candidateId, assessmentId, audioId },
   ) {
     const completion = await prismaClient.$transaction(async (transaction) => {
       const result = await transaction.interviewExtraction.updateMany({
         where: {
           id: extractionId,
           status: "PROCESSING",
-          runId
+          runId,
         },
         data: {
           status: "COMPLETED",
@@ -423,8 +435,8 @@ function createInterviewExtractionService({
           extractionStartedAt: startedAt,
           extractedAt: new Date(),
           errorCode: null,
-          runId: null
-        }
+          runId: null,
+        },
       });
 
       if (result.count === 1) {
@@ -436,8 +448,8 @@ function createInterviewExtractionService({
             assessmentId,
             audioNoteId: audioId,
             extractionId,
-            answerCount: generated.answers.length
-          }
+            answerCount: generated.answers.length,
+          },
         });
       }
 
@@ -451,7 +463,7 @@ function createInterviewExtractionService({
       throw createExtractionError(
         409,
         "INTERVIEW_EXTRACTION_STATE_CHANGED",
-        "Interview extraction state changed; retrieve its current status"
+        "Interview extraction state changed; retrieve its current status",
       );
     }
 
@@ -461,21 +473,23 @@ function createInterviewExtractionService({
   async function getRecordById(id) {
     return prismaClient.interviewExtraction.findUnique({
       where: { id },
-      select: EXTRACTION_SELECT
+      select: EXTRACTION_SELECT,
     });
   }
 
   async function validateReviewedAnswers(answers, context) {
-    const preparedIds = new Set(context.assessment.questions.map(
-      (question) => question.id
-    ));
+    const preparedIds = new Set(
+      context.assessment.questions.map((question) => question.id),
+    );
     for (const answer of answers) {
-      if (answer.matchStatus === "MATCHED"
-          && !preparedIds.has(answer.assessmentQuestionId)) {
+      if (
+        answer.matchStatus === "MATCHED" &&
+        !preparedIds.has(answer.assessmentQuestionId)
+      ) {
         throw createExtractionError(
           400,
           "INTERVIEW_EXTRACTION_QUESTION_MISMATCH",
-          "A reviewed answer references a question outside this assessment"
+          "A reviewed answer references a question outside this assessment",
         );
       }
     }
@@ -483,17 +497,23 @@ function createInterviewExtractionService({
 
   return {
     async startExtraction({ candidateId, assessmentId, audioId }) {
-      const context = await findOwnedContext(candidateId, assessmentId, audioId);
+      const context = await findOwnedContext(
+        candidateId,
+        assessmentId,
+        audioId,
+      );
       if (!context) {
         return null;
       }
-      if (context.audioNote.transcriptionStatus !== "COMPLETED"
-          || typeof context.audioNote.transcript !== "string"
-          || !context.audioNote.transcript.trim()) {
+      if (
+        context.audioNote.transcriptionStatus !== "COMPLETED" ||
+        typeof context.audioNote.transcript !== "string" ||
+        !context.audioNote.transcript.trim()
+      ) {
         throw createExtractionError(
           409,
           "INTERVIEW_TRANSCRIPT_NOT_READY",
-          "A completed transcription is required before extraction"
+          "A completed transcription is required before extraction",
         );
       }
 
@@ -501,19 +521,21 @@ function createInterviewExtractionService({
       if (existing && existing.status === "COMPLETED") {
         return toResponse(existing);
       }
-      if ((existing && existing.status === "PROCESSING")
-          || activeRuns.has(audioId)) {
+      if (
+        (existing && existing.status === "PROCESSING") ||
+        activeRuns.has(audioId)
+      ) {
         throw createExtractionError(
           409,
           "INTERVIEW_EXTRACTION_IN_PROGRESS",
-          "Interview extraction is already in progress"
+          "Interview extraction is already in progress",
         );
       }
       if (!extractor || typeof extractor.extract !== "function") {
         throw createExtractionError(
           503,
           "INTERVIEW_EXTRACTION_UNAVAILABLE",
-          "Interview extraction is not configured"
+          "Interview extraction is not configured",
         );
       }
 
@@ -527,11 +549,13 @@ function createInterviewExtractionService({
       const abortController = new AbortController();
       let timeoutId;
       let timeoutError = null;
-      const extractionPromise = Promise.resolve().then(() => extractor.extract({
-        transcript: context.audioNote.transcript,
-        questions: context.assessment.questions,
-        signal: abortController.signal
-      }));
+      const extractionPromise = Promise.resolve().then(() =>
+        extractor.extract({
+          transcript: context.audioNote.transcript,
+          questions: context.assessment.questions,
+          signal: abortController.signal,
+        }),
+      );
       const releaseActiveRun = () => {
         if (activeRuns.get(audioId) === runId) {
           activeRuns.delete(audioId);
@@ -548,12 +572,12 @@ function createInterviewExtractionService({
               timeoutError = createExtractionError(
                 504,
                 "INTERVIEW_EXTRACTION_TIMEOUT",
-                "Interview extraction timed out"
+                "Interview extraction timed out",
               );
               abortController.abort();
               reject(timeoutError);
             }, timeoutMs);
-          })
+          }),
         ]);
       } catch (error) {
         abortController.abort();
@@ -568,24 +592,26 @@ function createInterviewExtractionService({
         candidateDetails: generated && generated.candidateDetails,
         answers: generated && generated.answers,
         hrFeedback: generated && generated.hrFeedback,
-        overallRating: generated && generated.overallRating
+        overallRating: generated && generated.overallRating,
       });
-      const provider = generated && generated.metadata
-        && generated.metadata.provider;
+      const provider =
+        generated && generated.metadata && generated.metadata.provider;
       const model = generated && generated.metadata && generated.metadata.model;
-      if (!parsed.success
-          || provider !== "google-gemini"
-          || typeof model !== "string"
-          || !model.trim()
-          || !validateEvidence(
-            parsed.data,
-            context.audioNote.transcript,
-            context.assessment.questions
-          )) {
+      if (
+        !parsed.success ||
+        provider !== "google-gemini" ||
+        typeof model !== "string" ||
+        !model.trim() ||
+        !validateEvidence(
+          parsed.data,
+          context.audioNote.transcript,
+          context.assessment.questions,
+        )
+      ) {
         const invalidOutput = createExtractionError(
           502,
           "INTERVIEW_EXTRACTION_INVALID_OUTPUT",
-          "The extraction provider returned invalid data"
+          "The extraction provider returned invalid data",
         );
         await failExtraction(extraction.id, runId, invalidOutput.code);
         throw invalidOutput;
@@ -599,11 +625,11 @@ function createInterviewExtractionService({
             ...parsed.data,
             metadata: {
               provider,
-              model: model.trim()
-            }
+              model: model.trim(),
+            },
           },
           startedAt,
-          { candidateId, assessmentId, audioId }
+          { candidateId, assessmentId, audioId },
         );
         return toResponse(completed);
       } catch (error) {
@@ -611,7 +637,7 @@ function createInterviewExtractionService({
           await failExtraction(
             extraction.id,
             runId,
-            "INTERVIEW_EXTRACTION_FAILED"
+            "INTERVIEW_EXTRACTION_FAILED",
           );
         }
         throw error;
@@ -619,7 +645,11 @@ function createInterviewExtractionService({
     },
 
     async getExtraction({ candidateId, assessmentId, audioId }) {
-      const context = await findOwnedContext(candidateId, assessmentId, audioId);
+      const context = await findOwnedContext(
+        candidateId,
+        assessmentId,
+        audioId,
+      );
       if (!context) {
         return null;
       }
@@ -633,9 +663,13 @@ function createInterviewExtractionService({
       audioId,
       userId,
       actor,
-      updates
+      updates,
     }) {
-      const context = await findOwnedContext(candidateId, assessmentId, audioId);
+      const context = await findOwnedContext(
+        candidateId,
+        assessmentId,
+        audioId,
+      );
       if (!context) {
         return null;
       }
@@ -647,14 +681,14 @@ function createInterviewExtractionService({
         throw createExtractionError(
           409,
           "INTERVIEW_EXTRACTION_NOT_COMPLETED",
-          "Only completed extractions can be reviewed"
+          "Only completed extractions can be reviewed",
         );
       }
       if (extraction.confirmedAt) {
         throw createExtractionError(
           409,
           "INTERVIEW_EXTRACTION_ALREADY_CONFIRMED",
-          "A confirmed extraction cannot be changed"
+          "A confirmed extraction cannot be changed",
         );
       }
 
@@ -669,52 +703,79 @@ function createInterviewExtractionService({
           ? extraction.reviewedHrFeedback === null
             ? null
             : {
-              text: extraction.reviewedHrFeedback,
-              evidence: extraction.reviewedHrFeedbackEvidence
-            }
+                text: extraction.reviewedHrFeedback,
+                evidence: extraction.reviewedHrFeedbackEvidence,
+              }
           : extraction.proposedHrFeedback === null
             ? null
             : {
-              text: extraction.proposedHrFeedback,
-              evidence: extraction.proposedHrFeedbackEvidence
-            },
+                text: extraction.proposedHrFeedback,
+                evidence: extraction.proposedHrFeedbackEvidence,
+              },
         overallRating: extraction.reviewedAt
           ? extraction.reviewedOverallRating === null
             ? null
             : {
-              score: extraction.reviewedOverallRating,
-              reason: extraction.reviewedRatingReason,
-              evidence: extraction.reviewedRatingEvidence
-            }
+                score: extraction.reviewedOverallRating,
+                reason: extraction.reviewedRatingReason,
+                evidence: extraction.reviewedRatingEvidence,
+              }
           : extraction.proposedOverallRating === null
             ? null
             : {
-              score: extraction.proposedOverallRating,
-              reason: extraction.proposedRatingReason,
-              evidence: extraction.proposedRatingEvidence
-            }
+                score: extraction.proposedOverallRating,
+                reason: extraction.proposedRatingReason,
+                evidence: extraction.proposedRatingEvidence,
+              },
       };
       const reviewed = {
         candidateDetails: {
           ...current.candidateDetails,
-          ...(updates.candidateDetails || {})
+          ...(updates.candidateDetails || {}),
         },
-        answers: updates.answers === undefined
-          ? current.answers
-          : updates.answers,
-        hrFeedback: updates.hrFeedback === undefined
-          ? current.hrFeedback
-          : updates.hrFeedback,
-        overallRating: updates.overallRating === undefined
-          ? current.overallRating
-          : updates.overallRating
+        answers:
+          updates.answers === undefined ? current.answers : updates.answers,
+        hrFeedback:
+          updates.hrFeedback === undefined
+            ? current.hrFeedback
+            : updates.hrFeedback,
+        overallRating:
+          updates.overallRating === undefined
+            ? current.overallRating
+            : updates.overallRating,
       };
+
+      if (updates.answers !== undefined) {
+        const originalAnswers = extraction.proposedAnswers;
+
+        const matchingChanged =
+          !Array.isArray(originalAnswers) ||
+          updates.answers.length !== originalAnswers.length ||
+          updates.answers.some((answer, index) => {
+            const original = originalAnswers[index];
+
+            return (
+              !original ||
+              answer.matchStatus !== original.matchStatus ||
+              answer.assessmentQuestionId !== original.assessmentQuestionId
+            );
+          });
+
+        if (matchingChanged) {
+          throw createExtractionError(
+            400,
+            "INTERVIEW_EXTRACTION_MATCHING_LOCKED",
+            "AI-generated question matching cannot be changed",
+          );
+        }
+      }
+
       const parsed = reviewedInterviewExtractionSchema.safeParse(reviewed);
       if (!parsed.success) {
         throw createExtractionError(
           400,
           "INTERVIEW_EXTRACTION_INVALID_REVIEW",
-          "Reviewed extraction data is invalid"
+          "Reviewed extraction data is invalid",
         );
       }
       await validateReviewedAnswers(parsed.data.answers, context);
@@ -724,7 +785,7 @@ function createInterviewExtractionService({
           where: {
             id: extraction.id,
             status: "COMPLETED",
-            confirmedAt: null
+            confirmedAt: null,
           },
           data: {
             reviewedCandidateDetails: parsed.data.candidateDetails,
@@ -745,8 +806,8 @@ function createInterviewExtractionService({
               ? parsed.data.overallRating.evidence
               : null,
             reviewedAt: new Date(),
-            reviewedById: userId
-          }
+            reviewedById: userId,
+          },
         });
 
         if (result.count === 1) {
@@ -759,8 +820,8 @@ function createInterviewExtractionService({
               assessmentId,
               audioNoteId: audioId,
               extractionId: extraction.id,
-              editedSections: Object.keys(updates)
-            }
+              editedSections: Object.keys(updates),
+            },
           });
         }
 
@@ -770,7 +831,7 @@ function createInterviewExtractionService({
         throw createExtractionError(
           409,
           "INTERVIEW_EXTRACTION_ALREADY_CONFIRMED",
-          "A confirmed extraction cannot be changed"
+          "A confirmed extraction cannot be changed",
         );
       }
 
@@ -782,9 +843,13 @@ function createInterviewExtractionService({
       assessmentId,
       audioId,
       userId,
-      actor
+      actor,
     }) {
-      const context = await findOwnedContext(candidateId, assessmentId, audioId);
+      const context = await findOwnedContext(
+        candidateId,
+        assessmentId,
+        audioId,
+      );
       if (!context) {
         return null;
       }
@@ -796,19 +861,21 @@ function createInterviewExtractionService({
         throw createExtractionError(
           409,
           "INTERVIEW_EXTRACTION_NOT_COMPLETED",
-          "Only completed extractions can be confirmed"
+          "Only completed extractions can be confirmed",
         );
       }
       if (extraction.confirmedAt) {
         return toResponse(extraction);
       }
-      if (!extraction.reviewedAt
-          || !extraction.reviewedCandidateDetails
-          || !extraction.reviewedAnswers) {
+      if (
+        !extraction.reviewedAt ||
+        !extraction.reviewedCandidateDetails ||
+        !extraction.reviewedAnswers
+      ) {
         throw createExtractionError(
           409,
           "INTERVIEW_EXTRACTION_REVIEW_REQUIRED",
-          "Review the extraction before confirming it"
+          "Review the extraction before confirming it",
         );
       }
 
@@ -817,7 +884,7 @@ function createInterviewExtractionService({
         throw createExtractionError(
           409,
           "INTERVIEW_EXTRACTION_REVIEW_INCOMPLETE",
-          "Add question text to every unmatched or uncertain answer before confirming"
+          "Add question text to every unmatched or uncertain answer before confirming",
         );
       }
       await validateReviewedAnswers(answers, context);
@@ -832,31 +899,33 @@ function createInterviewExtractionService({
               assessmentId,
               status: "COMPLETED",
               reviewedAt: { not: null },
-              confirmedAt: null
+              confirmedAt: null,
             },
             data: {
               confirmedAt,
-              confirmedById: userId
-            }
+              confirmedById: userId,
+            },
           });
           if (claim.count !== 1) {
-            const currentRecord = await transaction.interviewExtraction.findUnique({
-              where: { id: extraction.id },
-              select: EXTRACTION_SELECT
-            });
+            const currentRecord =
+              await transaction.interviewExtraction.findUnique({
+                where: { id: extraction.id },
+                select: EXTRACTION_SELECT,
+              });
             if (currentRecord && currentRecord.confirmedAt) {
               return;
             }
             throw createExtractionError(
               409,
               "INTERVIEW_EXTRACTION_REVIEW_REQUIRED",
-              "Review the extraction before confirming it"
+              "Review the extraction before confirming it",
             );
           }
 
           const candidateUpdates = Object.fromEntries(
-            Object.entries(extraction.reviewedCandidateDetails)
-              .filter(([, value]) => value !== null)
+            Object.entries(extraction.reviewedCandidateDetails).filter(
+              ([, value]) => value !== null,
+            ),
           );
           if (candidateUpdates.email) {
             const duplicateCandidate = await transaction.candidate.findFirst({
@@ -864,63 +933,66 @@ function createInterviewExtractionService({
                 id: { not: candidateId },
                 email: {
                   equals: candidateUpdates.email,
-                  mode: "insensitive"
-                }
+                  mode: "insensitive",
+                },
               },
-              select: { id: true }
+              select: { id: true },
             });
             if (duplicateCandidate) {
               throw createExtractionError(
                 409,
                 "CANDIDATE_EMAIL_CONFLICT",
-                "The reviewed email belongs to another candidate"
+                "The reviewed email belongs to another candidate",
               );
             }
           }
           if (Object.keys(candidateUpdates).length > 0) {
             await transaction.candidate.update({
               where: { id: candidateId },
-              data: candidateUpdates
+              data: candidateUpdates,
             });
           }
 
-          const preparedIds = new Set(context.assessment.questions.map(
-            (question) => question.id
-          ));
+          const preparedIds = new Set(
+            context.assessment.questions.map((question) => question.id),
+          );
           const customQuestions = [];
-          const nextDisplayOrder = Math.max(
-            -1,
-            ...context.assessment.questions.map((question) => question.displayOrder)
-          ) + 1;
+          const nextDisplayOrder =
+            Math.max(
+              -1,
+              ...context.assessment.questions.map(
+                (question) => question.displayOrder,
+              ),
+            ) + 1;
           for (const answer of answers) {
             if (answer.matchStatus === "MATCHED") {
               if (!preparedIds.has(answer.assessmentQuestionId)) {
                 throw createExtractionError(
                   400,
                   "INTERVIEW_EXTRACTION_QUESTION_MISMATCH",
-                  "A reviewed answer references a question outside this assessment"
+                  "A reviewed answer references a question outside this assessment",
                 );
               }
               const update = await transaction.assessmentQuestion.updateMany({
                 where: {
                   id: answer.assessmentQuestionId,
-                  assessmentId
+                  assessmentId,
                 },
                 data: {
                   answerText: answer.answerText,
                   questionAskedText: answer.questionText,
-                  status: "ASKED"
-                }
+                  status: "ASKED",
+                },
               });
               if (update.count !== 1) {
                 throw createExtractionError(
                   409,
                   "INTERVIEW_EXTRACTION_QUESTION_MISMATCH",
-                  "A reviewed answer references a question outside this assessment"
+                  "A reviewed answer references a question outside this assessment",
                 );
               }
               const previousQuestion = context.assessment.questions.find(
-                (question) => question.id === answer.assessmentQuestionId
+                (question) => question.id === answer.assessmentQuestionId,
               );
               if (previousQuestion.status !== "ASKED") {
                 await recordCandidateActivity(transaction, {
@@ -932,8 +1004,8 @@ function createInterviewExtractionService({
                     assessmentId,
                     assessmentQuestionId: answer.assessmentQuestionId,
                     previousStatus: previousQuestion.status,
-                    newStatus: "ASKED"
-                  }
+                    newStatus: "ASKED",
+                  },
                 });
               }
             } else {
@@ -943,13 +1015,13 @@ function createInterviewExtractionService({
                 questionText: answer.questionText,
                 answerText: answer.answerText,
                 displayOrder: nextDisplayOrder + customQuestions.length,
-                status: "ASKED"
+                status: "ASKED",
               });
             }
           }
           if (customQuestions.length > 0) {
             await transaction.assessmentQuestion.createMany({
-              data: customQuestions
+              data: customQuestions,
             });
           }
 
@@ -964,7 +1036,7 @@ function createInterviewExtractionService({
           if (Object.keys(assessmentUpdates).length > 0) {
             await transaction.assessment.update({
               where: { id: assessmentId },
-              data: assessmentUpdates
+              data: assessmentUpdates,
             });
           }
 
@@ -977,8 +1049,8 @@ function createInterviewExtractionService({
               metadata: {
                 changedFields: Object.keys(candidateUpdates),
                 assessmentId,
-                extractionId: extraction.id
-              }
+                extractionId: extraction.id,
+              },
             });
           }
 
@@ -992,8 +1064,8 @@ function createInterviewExtractionService({
               audioNoteId: audioId,
               extractionId: extraction.id,
               answerCount: answers.length,
-              addedQuestionCount: customQuestions.length
-            }
+              addedQuestionCount: customQuestions.length,
+            },
           });
         });
       } catch (error) {
@@ -1001,16 +1073,15 @@ function createInterviewExtractionService({
           throw createExtractionError(
             409,
             "CANDIDATE_EMAIL_CONFLICT",
-            "The reviewed email belongs to another candidate"
+            "The reviewed email belongs to another candidate",
           );
         }
         throw error;
       }
 
       return toResponse(await getRecord(audioId));
-    }
+    },
   };
 }
 
 module.exports = createInterviewExtractionService;
-

@@ -649,6 +649,7 @@ function InterviewExtractionPanel({
                         <label className="block text-xs font-medium text-slate-600">
                           Match status
                           <select
+                          disabled
                             value={answer.matchStatus}
                             onChange={(event) => {
                               const matchStatus = event.target.value
@@ -674,7 +675,7 @@ function InterviewExtractionPanel({
                             value={answer.matchStatus === 'MATCHED'
                               ? answer.assessmentQuestionId || ''
                               : ''}
-                            disabled={preparedQuestionsLoading || Boolean(preparedQuestionsError)}
+                            disabled
                             onChange={(event) => {
                               const question = preparedQuestions.find(
                                 (item) => item.id === event.target.value,
