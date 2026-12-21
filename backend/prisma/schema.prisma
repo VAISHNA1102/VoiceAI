@@ -1,0 +1,428 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  HR
+}
+
+enum CandidateStatus {
+  NEW
+  RESUME_REVIEWED
+  HR_SCREENING
+  SHORTLISTED
+  TECHNICAL_ROUND
+  ON_HOLD
+  REJECTED
+  HIRED
+}
+
+enum ResumeFileType {
+  PDF
+  DOCX
+}
+
+enum DriveFolderImportStatus {
+  PROCESSING
+  SUCCEEDED
+  FAILED
+}
+
+enum ResumeExtractionStatus {
+  PENDING
+  COMPLETED
+  FAILED
+}
+
+enum ResumeProfileProcessingStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum ResumeProfileReviewStatus {
+  NOT_STARTED
+  IN_REVIEW
+  CONFIRMED
+}
+
+enum AudioTranscriptionStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum InterviewExtractionStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum InterviewQuestionCategory {
+  EXPERIENCE
+  TECHNICAL_FUNCTIONAL_SKILLS
+  PROJECT_DEPTH
+  PROBLEM_SOLVING
+  COMMUNICATION
+  ROLE_FIT
+  CLARIFICATION
+}
+
+enum InterviewQuestionSourceType {
+  RESUME
+  ROLE
+  MANUAL
+}
+
+enum AssessmentQuestionStatus {
+  NOT_ASKED
+  ASKED
+  SKIPPED
+  NOT_APPLICABLE
+}
+
+enum CandidateActivityEventType {
+  CANDIDATE_CREATED
+  CANDIDATE_UPDATED
+  CANDIDATE_STATUS_CHANGED
+  RESUME_UPLOADED
+  RESUME_REPLACED
+  RESUME_PARSING_COMPLETED
+  RESUME_REVIEW_SAVED
+  RESUME_CONFIRMED
+  QUESTION_SET_GENERATED
+  QUESTION_SET_UPDATED
+  SCREENING_QUESTION_DELETED
+  ASSESSMENT_CREATED
+  ASSESSMENT_QUESTION_STATUS_CHANGED
+  AUDIO_UPLOADED
+  TRANSCRIPTION_COMPLETED
+  INTERVIEW_EXTRACTION_COMPLETED
+  INTERVIEW_REVIEW_SAVED
+  INTERVIEW_REVIEW_CONFIRMED
+}
+
+enum CandidateActivityActorType {
+  USER
+  SYSTEM
+}
+
+model User {
+  id                      String                 @id @default(cuid())
+  name                    String
+  email                   String                 @unique
+  password                String
+  role                    Role
+  createdAt               DateTime               @default(now())
+  updatedAt               DateTime               @updatedAt
+  createdCandidates       Candidate[]
+  reviewedResumeProfiles  ResumeProfile[]        @relation("ResumeProfileReviewer")
+  confirmedResumeProfiles ResumeProfile[]        @relation("ResumeProfileConfirmer")
+  createdQuestionSets     InterviewQuestionSet[] @relation("QuestionSetCreator")
+  createdQuestions        InterviewQuestion[]    @relation("QuestionCreator")
+  editedQuestions         InterviewQuestion[]    @relation("QuestionEditor")
+  createdAssessments      Assessment[]           @relation("AssessmentCreator")
+  uploadedAssessmentAudio AudioNote[]            @relation("AssessmentAudioUploader")
+  reviewedExtractions     InterviewExtraction[]  @relation("InterviewExtractionReviewer")
+  confirmedExtractions    InterviewExtraction[]  @relation("InterviewExtractionConfirmer")
+  candidateActivities     CandidateActivity[]    @relation("CandidateActivityActor")
+}
+
+model Candidate {
+  id            String                 @id @default(cuid())
+  fullName      String
+  email         String?                @unique
+  phone         String?
+  currentStatus CandidateStatus        @default(NEW)
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+  archivedAt    DateTime?
+  createdById   String?
+  createdBy     User?                  @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  resumes       Resume[]
+  questionSets  InterviewQuestionSet[]
+  assessments   Assessment[]
+  extractions   InterviewExtraction[]
+  activities    CandidateActivity[]
+  driveImports  DriveFolderFile[]
+
+  @@index([currentStatus])
+  @@index([archivedAt])
+  @@index([createdById])
+}
+
+model CandidateActivity {
+  id           String                     @id @default(cuid())
+  candidateId  String
+  eventType    CandidateActivityEventType
+  description  String
+  actorType    CandidateActivityActorType
+  actorUserId  String?
+  actorName    String
+  metadata     Json?                      @db.JsonB
+  createdAt    DateTime                   @default(now())
+  candidate    Candidate                  @relation(fields: [candidateId], references: [id], onDelete: Restrict)
+  actorUser    User?                      @relation("CandidateActivityActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([candidateId, createdAt])
+  @@index([actorUserId])
+}
+
+model Resume {
+  id               String                 @id @default(cuid())
+  candidateId      String
+  version          Int
+  originalFilename String
+  storagePath      String                 @unique
+  fileType         ResumeFileType
+  fileSize         Int
+  uploadedAt       DateTime               @default(now())
+  extractionStatus ResumeExtractionStatus @default(COMPLETED)
+  extractedText    String                 @db.Text
+  candidate        Candidate              @relation(fields: [candidateId], references: [id], onDelete: Restrict)
+  profile          ResumeProfile?
+  driveImport      DriveFolderFile?
+
+  @@unique([candidateId, version])
+  @@index([candidateId, uploadedAt])
+}
+
+model DriveFolderConnection {
+  id                    String            @id @default(cuid())
+  folderId              String            @unique
+  folderUrl             String
+  folderName            String
+  resourceKey           String?
+  syncStartedAt         DateTime?
+  lastSyncCompletedAt   DateTime?
+  lastSuccessfulSyncAt  DateTime?
+  lastSyncResult        Json?             @db.JsonB
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+  files                 DriveFolderFile[]
+
+  @@index([syncStartedAt])
+}
+
+model DriveFolderFile {
+  id                 String                  @id @default(cuid())
+  folderConnectionId String
+  driveFileId        String                  @unique
+  fileName           String
+  status             DriveFolderImportStatus @default(PROCESSING)
+  candidateId        String?
+  resumeId           String?                 @unique
+  attemptCount       Int                     @default(0)
+  processingStartedAt DateTime?
+  lastError          String?
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+  folderConnection   DriveFolderConnection   @relation(fields: [folderConnectionId], references: [id], onDelete: Cascade)
+  candidate          Candidate?              @relation(fields: [candidateId], references: [id], onDelete: SetNull)
+  resume             Resume?                 @relation(fields: [resumeId], references: [id], onDelete: SetNull)
+
+  @@index([folderConnectionId, status])
+  @@index([status, processingStartedAt])
+}
+
+model ResumeProfile {
+  id                  String                        @id @default(cuid())
+  resumeId            String                        @unique
+  resume              Resume                        @relation(fields: [resumeId], references: [id], onDelete: Restrict)
+  processingStatus    ResumeProfileProcessingStatus @default(PENDING)
+  reviewStatus        ResumeProfileReviewStatus     @default(NOT_STARTED)
+  proposedProfile     Json?                         @db.JsonB
+  reviewedProfile     Json?                         @db.JsonB
+  provider            String?
+  model               String?
+  parserVersion       String?
+  schemaVersion       String?
+  attemptCount        Int                           @default(0)
+  lastErrorCode       String?
+  processingStartedAt DateTime?
+  processedAt         DateTime?
+  reviewedAt          DateTime?
+  reviewedById        String?
+  reviewedBy          User?                         @relation("ResumeProfileReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  confirmedAt         DateTime?
+  confirmedById       String?
+  confirmedBy         User?                         @relation("ResumeProfileConfirmer", fields: [confirmedById], references: [id], onDelete: SetNull)
+  questionSets        InterviewQuestionSet[]
+  createdAt           DateTime                      @default(now())
+  updatedAt           DateTime                      @updatedAt
+
+  @@index([processingStatus])
+  @@index([reviewStatus])
+}
+
+model InterviewQuestionSet {
+  id               String              @id @default(cuid())
+  candidateId      String
+  resumeProfileId  String
+  jobTitle         String
+  department       String?
+  jobDescription   String?             @db.Text
+  roleRequirements String?             @db.Text
+  provider         String
+  model            String
+  generatorVersion String
+  createdById      String?
+  candidate        Candidate           @relation(fields: [candidateId], references: [id], onDelete: Restrict)
+  resumeProfile    ResumeProfile       @relation(fields: [resumeProfileId], references: [id], onDelete: Restrict)
+  createdBy        User?               @relation("QuestionSetCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  questions        InterviewQuestion[]
+  assessments      Assessment[]
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  @@index([candidateId, createdAt])
+  @@index([resumeProfileId])
+  @@index([createdById])
+}
+
+model InterviewQuestion {
+  id                    String                      @id @default(cuid())
+  questionSetId         String
+  generatedQuestionText String?                     @db.Text
+  questionText          String                      @db.Text
+  keyPointsToListenFor  String[]                    @default([])
+  category              InterviewQuestionCategory
+  rationale             String                      @db.Text
+  sourceType            InterviewQuestionSourceType
+  sourceEvidence        String?                     @db.Text
+  displayOrder          Int
+  selected              Boolean                     @default(false)
+  createdById           String?
+  editedAt              DateTime?
+  editedById            String?
+  questionSet           InterviewQuestionSet        @relation(fields: [questionSetId], references: [id], onDelete: Cascade)
+  createdBy             User?                       @relation("QuestionCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  editedBy              User?                       @relation("QuestionEditor", fields: [editedById], references: [id], onDelete: SetNull)
+  assessmentQuestions   AssessmentQuestion[]
+  createdAt             DateTime                    @default(now())
+  updatedAt             DateTime                    @updatedAt
+
+  @@unique([questionSetId, displayOrder])
+  @@index([questionSetId, selected])
+  @@index([createdById])
+  @@index([editedById])
+}
+
+model Assessment {
+  id            String                @id @default(cuid())
+  candidateId   String
+  questionSetId String
+  createdById   String?
+  candidate     Candidate             @relation(fields: [candidateId], references: [id], onDelete: Restrict)
+  questionSet   InterviewQuestionSet  @relation(fields: [questionSetId], references: [id], onDelete: Restrict)
+  createdBy     User?                 @relation("AssessmentCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  questions     AssessmentQuestion[]
+  audioNotes    AudioNote[]
+  extractions   InterviewExtraction[]
+  hrFeedback    String?               @db.Text
+  overallRating Int?
+  ratingReason  String?               @db.Text
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+
+  @@index([candidateId, createdAt])
+  @@index([questionSetId])
+  @@index([createdById])
+}
+
+model AssessmentQuestion {
+  id                  String                   @id @default(cuid())
+  assessmentId        String
+  interviewQuestionId String?
+  questionText        String                   @db.Text
+  keyPointsToListenFor String[]                 @default([])
+  questionAskedText   String?                  @db.Text
+  answerText          String?                  @db.Text
+  displayOrder        Int
+  status              AssessmentQuestionStatus @default(NOT_ASKED)
+  assessment          Assessment               @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  interviewQuestion   InterviewQuestion?       @relation(fields: [interviewQuestionId], references: [id], onDelete: SetNull)
+  createdAt           DateTime                 @default(now())
+  updatedAt           DateTime                 @updatedAt
+
+  @@index([assessmentId, displayOrder])
+  @@index([interviewQuestionId])
+}
+
+model AudioNote {
+  id                     String                   @id @default(cuid())
+  assessmentId           String
+  originalFilename       String
+  storageKey             String                   @unique
+  mimeType               String
+  fileSize               Int
+  uploadedById           String?
+  uploadedAt             DateTime                 @default(now())
+  transcriptionStatus    AudioTranscriptionStatus @default(PENDING)
+  transcript             String?                  @db.Text
+  transcriptionProvider  String?
+  transcriptionModel     String?
+  transcriptionStartedAt DateTime?
+  transcribedAt          DateTime?
+  transcriptionErrorCode String?
+  transcriptionRunId     String?
+  assessment             Assessment               @relation(fields: [assessmentId], references: [id], onDelete: Restrict)
+  uploadedBy             User?                    @relation("AssessmentAudioUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
+  extraction             InterviewExtraction?
+
+  @@index([assessmentId, uploadedAt])
+  @@index([uploadedById])
+}
+
+model InterviewExtraction {
+  id                         String                    @id @default(cuid())
+  candidateId                String
+  assessmentId               String
+  audioNoteId                String                    @unique
+  status                     InterviewExtractionStatus @default(PENDING)
+  proposedCandidateDetails   Json?                     @db.JsonB
+  proposedAnswers            Json?                     @db.JsonB
+  proposedHrFeedback         String?                   @db.Text
+  proposedHrFeedbackEvidence String?                   @db.Text
+  proposedOverallRating      Int?
+  proposedRatingReason       String?                   @db.Text
+  proposedRatingEvidence     String?                   @db.Text
+  reviewedCandidateDetails   Json?                     @db.JsonB
+  reviewedAnswers            Json?                     @db.JsonB
+  reviewedHrFeedback         String?                   @db.Text
+  reviewedHrFeedbackEvidence String?                   @db.Text
+  reviewedOverallRating      Int?
+  reviewedRatingReason       String?                   @db.Text
+  reviewedRatingEvidence     String?                   @db.Text
+  provider                   String?
+  model                      String?
+  extractionStartedAt        DateTime?
+  extractedAt                DateTime?
+  errorCode                  String?
+  runId                      String?
+  reviewedAt                 DateTime?
+  reviewedById               String?
+  confirmedAt                DateTime?
+  confirmedById              String?
+  candidate                  Candidate                 @relation(fields: [candidateId], references: [id], onDelete: Restrict)
+  assessment                 Assessment                @relation(fields: [assessmentId], references: [id], onDelete: Restrict)
+  audioNote                  AudioNote                 @relation(fields: [audioNoteId], references: [id], onDelete: Restrict)
+  reviewedBy                 User?                     @relation("InterviewExtractionReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  confirmedBy                User?                     @relation("InterviewExtractionConfirmer", fields: [confirmedById], references: [id], onDelete: SetNull)
+  createdAt                  DateTime                  @default(now())
+  updatedAt                  DateTime                  @updatedAt
+
+  @@index([candidateId, assessmentId, createdAt])
+  @@index([status])
+  @@index([reviewedById])
+  @@index([confirmedById])
+}
