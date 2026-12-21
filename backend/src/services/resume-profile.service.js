@@ -4,10 +4,9 @@ const {
   resumeProfileProcessingStatusSchema,
   resumeProfileReviewStatusSchema,
   resumeProfileStoredParserMetadataSchema,
-  resumeProfileSchema
+  resumeProfileSchema,
 } = require("../validators/resume-profile.validators");
-const { recordCandidateActivity } =
-  require("./candidate-activity.service");
+const { recordCandidateActivity } = require("./candidate-activity.service");
 
 const PROFILE_SELECT = {
   id: true,
@@ -29,7 +28,7 @@ const PROFILE_SELECT = {
   confirmedAt: true,
   confirmedById: true,
   createdAt: true,
-  updatedAt: true
+  updatedAt: true,
 };
 const MAX_AUTOMATIC_PARSE_ATTEMPTS = 3;
 const DEFAULT_PROCESSING_TIMEOUT_MS = 120000;
@@ -37,20 +36,22 @@ const STALE_PROCESSING_MULTIPLIER = 2;
 const RETRYABLE_PARSER_ERRORS = new Set([
   "PARSER_TIMEOUT",
   "PARSER_RATE_LIMITED",
-  "PARSER_UNAVAILABLE"
+  "PARSER_UNAVAILABLE",
 ]);
 
 function getProcessingTimeoutMs(configuredTimeoutMs) {
-  const rawTimeout = configuredTimeoutMs === undefined
-    ? process.env.RESUME_PROFILE_PROCESSING_TIMEOUT_MS
-    : configuredTimeoutMs;
-  const timeoutMs = rawTimeout === undefined
-    ? DEFAULT_PROCESSING_TIMEOUT_MS
-    : Number(rawTimeout);
+  const rawTimeout =
+    configuredTimeoutMs === undefined
+      ? process.env.RESUME_PROFILE_PROCESSING_TIMEOUT_MS
+      : configuredTimeoutMs;
+  const timeoutMs =
+    rawTimeout === undefined
+      ? DEFAULT_PROCESSING_TIMEOUT_MS
+      : Number(rawTimeout);
 
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1) {
     throw new Error(
-      "RESUME_PROFILE_PROCESSING_TIMEOUT_MS must be a positive integer"
+      "RESUME_PROFILE_PROCESSING_TIMEOUT_MS must be a positive integer",
     );
   }
 
@@ -75,7 +76,7 @@ function validateStoredProfile(profile) {
     throw createProfileError(
       500,
       "RESUME_PROFILE_DATA_INVALID",
-      "Stored resume profile data is invalid"
+      "Stored resume profile data is invalid",
     );
   }
 
@@ -87,23 +88,28 @@ function validateStoredRecord(record) {
     provider: record.provider,
     model: record.model,
     parserVersion: record.parserVersion,
-    schemaVersion: record.schemaVersion
+    schemaVersion: record.schemaVersion,
   });
-  const processingStatusResult =
-    resumeProfileProcessingStatusSchema.safeParse(record.processingStatus);
-  const reviewStatusResult =
-    resumeProfileReviewStatusSchema.safeParse(record.reviewStatus);
-  const errorCodeResult =
-    resumeProfileErrorCodeSchema.safeParse(record.lastErrorCode);
+  const processingStatusResult = resumeProfileProcessingStatusSchema.safeParse(
+    record.processingStatus,
+  );
+  const reviewStatusResult = resumeProfileReviewStatusSchema.safeParse(
+    record.reviewStatus,
+  );
+  const errorCodeResult = resumeProfileErrorCodeSchema.safeParse(
+    record.lastErrorCode,
+  );
 
-  if (!metadataResult.success
-      || !processingStatusResult.success
-      || !reviewStatusResult.success
-      || !errorCodeResult.success) {
+  if (
+    !metadataResult.success ||
+    !processingStatusResult.success ||
+    !reviewStatusResult.success ||
+    !errorCodeResult.success
+  ) {
     throw createProfileError(
       500,
       "RESUME_PROFILE_DATA_INVALID",
-      "Stored resume profile data is invalid"
+      "Stored resume profile data is invalid",
     );
   }
 
@@ -112,22 +118,24 @@ function validateStoredRecord(record) {
   const hasParserMetadata = metadataResult.data.provider !== null;
   const hasReviewedProfile = reviewedProfile !== null;
 
-  if ((record.processingStatus === "COMPLETED"
-        && (!proposedProfile || !hasParserMetadata))
-      || (record.reviewStatus !== "NOT_STARTED"
-        && (!hasReviewedProfile || !record.reviewedAt))
-      || (record.reviewStatus === "CONFIRMED" && !record.confirmedAt)) {
+  if (
+    (record.processingStatus === "COMPLETED" &&
+      (!proposedProfile || !hasParserMetadata)) ||
+    (record.reviewStatus !== "NOT_STARTED" &&
+      (!hasReviewedProfile || !record.reviewedAt)) ||
+    (record.reviewStatus === "CONFIRMED" && !record.confirmedAt)
+  ) {
     throw createProfileError(
       500,
       "RESUME_PROFILE_DATA_INVALID",
-      "Stored resume profile data is invalid"
+      "Stored resume profile data is invalid",
     );
   }
 
   return {
     ...record,
     proposedProfile,
-    reviewedProfile
+    reviewedProfile,
   };
 }
 
@@ -136,7 +144,7 @@ function safeParserErrorCode(error) {
     "PARSER_TIMEOUT",
     "PARSER_RATE_LIMITED",
     "PARSER_UNAVAILABLE",
-    "PARSER_INVALID_OUTPUT"
+    "PARSER_INVALID_OUTPUT",
   ]);
   return allowedCodes.has(error && error.code) ? error.code : "PARSER_FAILED";
 }
@@ -144,7 +152,7 @@ function safeParserErrorCode(error) {
 function createResumeProfileService({
   prismaClient,
   profileParser = null,
-  processingTimeoutMs: configuredTimeoutMs
+  processingTimeoutMs: configuredTimeoutMs,
 }) {
   const processingTimeoutMs = getProcessingTimeoutMs(configuredTimeoutMs);
   const activeParserRuns = new Map();
@@ -156,15 +164,15 @@ function createResumeProfileService({
         id: true,
         extractionStatus: true,
         extractedText: true,
-        fileType: true
-      }
+        fileType: true,
+      },
     });
   }
 
   async function findProfile(resumeId) {
     const record = await prismaClient.resumeProfile.findUnique({
       where: { resumeId },
-      select: PROFILE_SELECT
+      select: PROFILE_SELECT,
     });
     return record ? validateStoredRecord(record) : null;
   }
@@ -180,9 +188,9 @@ function createResumeProfileService({
             processingStatus: "PROCESSING",
             reviewStatus: "NOT_STARTED",
             attemptCount: 1,
-            processingStartedAt: now
+            processingStartedAt: now,
           },
-          select: PROFILE_SELECT
+          select: PROFILE_SELECT,
         });
         return { record: validateStoredRecord(record), claimed: true };
       } catch (error) {
@@ -198,12 +206,14 @@ function createResumeProfileService({
       }
     }
 
-    const canRetry = existing.processingStatus === "FAILED"
-      && RETRYABLE_PARSER_ERRORS.has(existing.lastErrorCode)
-      && existing.attemptCount < MAX_AUTOMATIC_PARSE_ATTEMPTS;
-    const canReprocess = existing.processingStatus === "COMPLETED"
-      && reprocess
-      && existing.attemptCount < MAX_AUTOMATIC_PARSE_ATTEMPTS;
+    const canRetry =
+      existing.processingStatus === "FAILED" &&
+      RETRYABLE_PARSER_ERRORS.has(existing.lastErrorCode) &&
+      existing.attemptCount < MAX_AUTOMATIC_PARSE_ATTEMPTS;
+    const canReprocess =
+      existing.processingStatus === "COMPLETED" &&
+      reprocess &&
+      existing.attemptCount < MAX_AUTOMATIC_PARSE_ATTEMPTS;
     if (!canRetry && !canReprocess) {
       return { record: existing, claimed: false };
     }
@@ -212,15 +222,15 @@ function createResumeProfileService({
       where: {
         id: existing.id,
         processingStatus: existing.processingStatus,
-        reviewStatus: "NOT_STARTED"
+        reviewStatus: "NOT_STARTED",
       },
       data: {
         processingStatus: "PROCESSING",
         attemptCount: { increment: 1 },
         processingStartedAt: now,
         processedAt: null,
-        lastErrorCode: null
-      }
+        lastErrorCode: null,
+      },
     });
 
     if (result.count !== 1) {
@@ -229,7 +239,7 @@ function createResumeProfileService({
         throw createProfileError(
           409,
           "RESUME_PROFILE_STATE_CHANGED",
-          "Resume profile state changed; retry the request"
+          "Resume profile state changed; retry the request",
         );
       }
       return { record: concurrentRecord, claimed: false };
@@ -237,7 +247,7 @@ function createResumeProfileService({
 
     return {
       record: await findProfile(resumeId),
-      claimed: true
+      claimed: true,
     };
   }
 
@@ -247,13 +257,13 @@ function createResumeProfileService({
         id: profile.id,
         processingStatus: "PROCESSING",
         reviewStatus: "NOT_STARTED",
-        processingStartedAt: profile.processingStartedAt
+        processingStartedAt: profile.processingStartedAt,
       },
       data: {
         processingStatus: "FAILED",
         lastErrorCode: safeParserErrorCode(error),
-        processedAt: new Date()
-      }
+        processedAt: new Date(),
+      },
     });
     return result.count === 1;
   }
@@ -261,11 +271,13 @@ function createResumeProfileService({
   async function parseClaimedResume(resume, profile, candidateId) {
     const abortController = new AbortController();
     const run = { settled: false, finished: false };
-    const parserPromise = Promise.resolve().then(() => profileParser.parse({
-      extractedText: resume.extractedText,
-      fileType: resume.fileType,
-      signal: abortController.signal
-    }));
+    const parserPromise = Promise.resolve().then(() =>
+      profileParser.parse({
+        extractedText: resume.extractedText,
+        fileType: resume.fileType,
+        signal: abortController.signal,
+      }),
+    );
     run.promise = parserPromise;
     activeParserRuns.set(resume.id, run);
     const releaseRun = () => {
@@ -286,7 +298,7 @@ function createResumeProfileService({
         if (run.finished && activeParserRuns.get(resume.id) === run) {
           activeParserRuns.delete(resume.id);
         }
-      }
+      },
     );
 
     let timeoutId;
@@ -303,7 +315,7 @@ function createResumeProfileService({
               abortController.abort();
               reject(timeoutError);
             }, processingTimeoutMs);
-          })
+          }),
         ]);
       } catch (error) {
         abortController.abort();
@@ -313,7 +325,7 @@ function createResumeProfileService({
           throw createProfileError(
             409,
             "RESUME_PROFILE_LEASE_LOST",
-            "Resume profile processing was claimed by another request"
+            "Resume profile processing was claimed by another request",
           );
         }
         const parserErrorCode = safeParserErrorCode(failure);
@@ -322,7 +334,7 @@ function createResumeProfileService({
           "RESUME_PROFILE_PARSER_FAILED",
           parserErrorCode === "PARSER_TIMEOUT"
             ? "Resume profile parsing timed out"
-            : "Resume profile parsing failed"
+            : "Resume profile parsing failed",
         );
       }
 
@@ -333,19 +345,19 @@ function createResumeProfileService({
         metadata = resumeProfileParserMetadataSchema.parse(parsed.metadata);
       } catch (error) {
         const failed = await failProcessing(profile, {
-          code: "PARSER_INVALID_OUTPUT"
+          code: "PARSER_INVALID_OUTPUT",
         });
         if (!failed) {
           throw createProfileError(
             409,
             "RESUME_PROFILE_LEASE_LOST",
-            "Resume profile processing was claimed by another request"
+            "Resume profile processing was claimed by another request",
           );
         }
         throw createProfileError(
           502,
           "RESUME_PROFILE_PARSER_INVALID_OUTPUT",
-          "The parser returned invalid profile data"
+          "The parser returned invalid profile data",
         );
       }
 
@@ -357,7 +369,7 @@ function createResumeProfileService({
               id: profile.id,
               processingStatus: "PROCESSING",
               reviewStatus: "NOT_STARTED",
-              processingStartedAt: profile.processingStartedAt
+              processingStartedAt: profile.processingStartedAt,
             },
             data: {
               proposedProfile,
@@ -367,9 +379,21 @@ function createResumeProfileService({
               parserVersion: metadata.parserVersion,
               schemaVersion: metadata.schemaVersion,
               lastErrorCode: null,
-              processedAt: new Date()
-            }
+              processedAt: new Date(),
+            },
           });
+
+          // if (result.count === 1) {
+          //   await recordCandidateActivity(transaction, {
+          //     candidateId,
+          //     eventType: "RESUME_PARSING_COMPLETED",
+          //     description: "Resume parsing completed",
+          //     metadata: {
+          //       resumeId: resume.id,
+          //       resumeProfileId: profile.id
+          //     }
+          //   });
+          // }
 
           if (result.count === 1) {
             await recordCandidateActivity(transaction, {
@@ -378,9 +402,32 @@ function createResumeProfileService({
               description: "Resume parsing completed",
               metadata: {
                 resumeId: resume.id,
-                resumeProfileId: profile.id
-              }
+                resumeProfileId: profile.id,
+              },
             });
+
+            const statusUpdate = await transaction.candidate.updateMany({
+              where: {
+                id: candidateId,
+                currentStatus: "NEW",
+              },
+              data: {
+                currentStatus: "RESUME_REVIEWED",
+              },
+            });
+
+            if (statusUpdate.count === 1) {
+              await recordCandidateActivity(transaction, {
+                candidateId,
+                eventType: "CANDIDATE_STATUS_CHANGED",
+                description:
+                  "Candidate status automatically updated after resume parsing",
+                metadata: {
+                  previousStatus: "NEW",
+                  newStatus: "RESUME_REVIEWED",
+                },
+              });
+            }
           }
 
           return result;
@@ -393,7 +440,7 @@ function createResumeProfileService({
         throw createProfileError(
           409,
           "RESUME_PROFILE_LEASE_LOST",
-          "Resume profile processing was claimed by another request"
+          "Resume profile processing was claimed by another request",
         );
       }
 
@@ -402,7 +449,7 @@ function createResumeProfileService({
         throw createProfileError(
           409,
           "RESUME_PROFILE_STATE_CHANGED",
-          "Resume profile state changed; retry the request"
+          "Resume profile state changed; retry the request",
         );
       }
       return validateStoredRecord(record);
@@ -413,16 +460,20 @@ function createResumeProfileService({
   }
 
   async function recoverStaleProcessing(resumeId, existing) {
-    if (existing.reviewStatus !== "NOT_STARTED"
-        || activeParserRuns.has(resumeId)) {
+    if (
+      existing.reviewStatus !== "NOT_STARTED" ||
+      activeParserRuns.has(resumeId)
+    ) {
       return { record: existing, claimed: false };
     }
 
     const staleBefore = new Date(
-      Date.now() - processingTimeoutMs * STALE_PROCESSING_MULTIPLIER
+      Date.now() - processingTimeoutMs * STALE_PROCESSING_MULTIPLIER,
     );
-    if (existing.processingStartedAt
-        && existing.processingStartedAt > staleBefore) {
+    if (
+      existing.processingStartedAt &&
+      existing.processingStartedAt > staleBefore
+    ) {
       return { record: existing, claimed: false };
     }
 
@@ -430,7 +481,7 @@ function createResumeProfileService({
       id: existing.id,
       processingStatus: "PROCESSING",
       reviewStatus: "NOT_STARTED",
-      processingStartedAt: existing.processingStartedAt
+      processingStartedAt: existing.processingStartedAt,
     };
 
     if (existing.attemptCount >= MAX_AUTOMATIC_PARSE_ATTEMPTS) {
@@ -439,14 +490,14 @@ function createResumeProfileService({
         data: {
           processingStatus: "FAILED",
           lastErrorCode: "PARSER_TIMEOUT",
-          processedAt: new Date()
-        }
+          processedAt: new Date(),
+        },
       });
       if (failed.count === 1) {
         throw createProfileError(
           409,
           "RESUME_PROFILE_RETRY_EXHAUSTED",
-          "The maximum of three parsing attempts has been reached"
+          "The maximum of three parsing attempts has been reached",
         );
       }
     } else {
@@ -457,8 +508,8 @@ function createResumeProfileService({
           attemptCount: { increment: 1 },
           processingStartedAt: new Date(),
           lastErrorCode: null,
-          processedAt: null
-        }
+          processedAt: null,
+        },
       });
       if (claimed.count === 1) {
         const record = await findProfile(resumeId);
@@ -466,7 +517,7 @@ function createResumeProfileService({
           throw createProfileError(
             409,
             "RESUME_PROFILE_STATE_CHANGED",
-            "Resume profile state changed; retry the request"
+            "Resume profile state changed; retry the request",
           );
         }
         return { record, claimed: true };
@@ -478,15 +529,17 @@ function createResumeProfileService({
       throw createProfileError(
         409,
         "RESUME_PROFILE_STATE_CHANGED",
-        "Resume profile state changed; retry the request"
+        "Resume profile state changed; retry the request",
       );
     }
-    if (record.processingStatus === "FAILED"
-        && record.attemptCount >= MAX_AUTOMATIC_PARSE_ATTEMPTS) {
+    if (
+      record.processingStatus === "FAILED" &&
+      record.attemptCount >= MAX_AUTOMATIC_PARSE_ATTEMPTS
+    ) {
       throw createProfileError(
         409,
         "RESUME_PROFILE_RETRY_EXHAUSTED",
-        "The maximum of three parsing attempts has been reached"
+        "The maximum of three parsing attempts has been reached",
       );
     }
     return { record, claimed: false };
@@ -499,11 +552,14 @@ function createResumeProfileService({
         return null;
       }
 
-      if (resume.extractionStatus !== "COMPLETED" || !resume.extractedText.trim()) {
+      if (
+        resume.extractionStatus !== "COMPLETED" ||
+        !resume.extractedText.trim()
+      ) {
         throw createProfileError(
           409,
           "RESUME_TEXT_NOT_AVAILABLE",
-          "Resume text extraction is not complete"
+          "Resume text extraction is not complete",
         );
       }
 
@@ -511,7 +567,7 @@ function createResumeProfileService({
         throw createProfileError(
           503,
           "RESUME_PROFILE_PARSER_UNAVAILABLE",
-          "Resume profile parsing is unavailable until an approved parser is configured"
+          "Resume profile parsing is unavailable until an approved parser is configured",
         );
       }
 
@@ -520,7 +576,7 @@ function createResumeProfileService({
         throw createProfileError(
           409,
           "RESUME_PROFILE_REVIEW_LOCKED",
-          "A resume profile cannot be reprocessed after HR review has started"
+          "A resume profile cannot be reprocessed after HR review has started",
         );
       }
 
@@ -531,7 +587,7 @@ function createResumeProfileService({
         throw createProfileError(
           409,
           "RESUME_PROFILE_PROCESSING_ACTIVE",
-          "A previous parser operation is still stopping; retry shortly"
+          "A previous parser operation is still stopping; retry shortly",
         );
       }
 
@@ -541,35 +597,41 @@ function createResumeProfileService({
           return { profile: recovery.record, reused: true };
         }
         return {
-          profile: await parseClaimedResume(resume, recovery.record, candidateId),
-          reused: false
+          profile: await parseClaimedResume(
+            resume,
+            recovery.record,
+            candidateId,
+          ),
+          reused: false,
         };
       }
 
-      if (existing
-          && existing.processingStatus === "FAILED"
-          && !RETRYABLE_PARSER_ERRORS.has(existing.lastErrorCode)) {
+      if (
+        existing &&
+        existing.processingStatus === "FAILED" &&
+        !RETRYABLE_PARSER_ERRORS.has(existing.lastErrorCode)
+      ) {
         throw createProfileError(
           409,
           "RESUME_PROFILE_RETRY_NOT_ALLOWED",
-          "This parsing failure cannot be retried"
+          "This parsing failure cannot be retried",
         );
       }
 
-      if (existing
-          && (existing.processingStatus === "FAILED"
-            || (existing.processingStatus === "COMPLETED" && reprocess))
-          && existing.attemptCount >= MAX_AUTOMATIC_PARSE_ATTEMPTS) {
+      if (
+        existing &&
+        (existing.processingStatus === "FAILED" ||
+          (existing.processingStatus === "COMPLETED" && reprocess)) &&
+        existing.attemptCount >= MAX_AUTOMATIC_PARSE_ATTEMPTS
+      ) {
         throw createProfileError(
           409,
           "RESUME_PROFILE_RETRY_EXHAUSTED",
-          "The maximum of three parsing attempts has been reached"
+          "The maximum of three parsing attempts has been reached",
         );
       }
 
-      if (existing
-          && existing.processingStatus === "COMPLETED"
-          && !reprocess) {
+      if (existing && existing.processingStatus === "COMPLETED" && !reprocess) {
         return { profile: existing, reused: true };
       }
 
@@ -580,7 +642,7 @@ function createResumeProfileService({
 
       return {
         profile: await parseClaimedResume(resume, claim.record, candidateId),
-        reused: false
+        reused: false,
       };
     },
 
@@ -594,7 +656,7 @@ function createResumeProfileService({
         throw createProfileError(
           404,
           "RESUME_PROFILE_NOT_FOUND",
-          "Resume profile not found"
+          "Resume profile not found",
         );
       }
       return profile;
@@ -612,22 +674,24 @@ function createResumeProfileService({
         throw createProfileError(
           409,
           "RESUME_PROFILE_NOT_READY",
-          "A parsed resume profile is required before HR review"
+          "A parsed resume profile is required before HR review",
         );
       }
-      if (existing.processingStatus !== "COMPLETED"
-          || !existing.proposedProfile) {
+      if (
+        existing.processingStatus !== "COMPLETED" ||
+        !existing.proposedProfile
+      ) {
         throw createProfileError(
           409,
           "RESUME_PROFILE_NOT_READY",
-          "A parsed resume profile is required before HR review"
+          "A parsed resume profile is required before HR review",
         );
       }
       if (existing.reviewStatus === "CONFIRMED") {
         throw createProfileError(
           409,
           "RESUME_PROFILE_CONFIRMED",
-          "A confirmed resume profile cannot be edited"
+          "A confirmed resume profile cannot be edited",
         );
       }
 
@@ -636,14 +700,14 @@ function createResumeProfileService({
           where: {
             id: existing.id,
             reviewStatus: { not: "CONFIRMED" },
-            processingStatus: "COMPLETED"
+            processingStatus: "COMPLETED",
           },
           data: {
             reviewedProfile: validatedProfile,
             reviewStatus: "IN_REVIEW",
             reviewedAt: new Date(),
-            reviewedById: userId
-          }
+            reviewedById: userId,
+          },
         });
 
         if (result.count === 1) {
@@ -654,8 +718,8 @@ function createResumeProfileService({
             actor,
             metadata: {
               resumeId,
-              resumeProfileId: existing.id
-            }
+              resumeProfileId: existing.id,
+            },
           });
         }
 
@@ -665,7 +729,7 @@ function createResumeProfileService({
         throw createProfileError(
           409,
           "RESUME_PROFILE_CONFIRMED",
-          "A confirmed resume profile cannot be edited"
+          "A confirmed resume profile cannot be edited",
         );
       }
 
@@ -683,7 +747,7 @@ function createResumeProfileService({
         throw createProfileError(
           409,
           "RESUME_PROFILE_NOT_REVIEWED",
-          "Save an HR-reviewed profile before confirming it"
+          "Save an HR-reviewed profile before confirming it",
         );
       }
       if (existing.reviewStatus === "CONFIRMED") {
@@ -693,7 +757,7 @@ function createResumeProfileService({
         throw createProfileError(
           409,
           "RESUME_PROFILE_NOT_REVIEWED",
-          "Save an HR-reviewed profile before confirming it"
+          "Save an HR-reviewed profile before confirming it",
         );
       }
 
@@ -702,13 +766,13 @@ function createResumeProfileService({
           where: {
             id: existing.id,
             reviewStatus: "IN_REVIEW",
-            processingStatus: "COMPLETED"
+            processingStatus: "COMPLETED",
           },
           data: {
             reviewStatus: "CONFIRMED",
             confirmedAt: new Date(),
-            confirmedById: userId
-          }
+            confirmedById: userId,
+          },
         });
 
         if (result.count === 1) {
@@ -719,8 +783,8 @@ function createResumeProfileService({
             actor,
             metadata: {
               resumeId,
-              resumeProfileId: existing.id
-            }
+              resumeProfileId: existing.id,
+            },
           });
         }
 
@@ -734,12 +798,12 @@ function createResumeProfileService({
         throw createProfileError(
           409,
           "RESUME_PROFILE_NOT_REVIEWED",
-          "Save an HR-reviewed profile before confirming it"
+          "Save an HR-reviewed profile before confirming it",
         );
       }
 
       return findProfile(resumeId);
-    }
+    },
   };
 }
 

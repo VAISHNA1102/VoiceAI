@@ -1,11 +1,11 @@
 const {
   questionGenerationOutputSchema,
-  questionGeneratorMetadataSchema
+  questionGeneratorMetadataSchema,
 } = require("../validators/interview-question.validators");
-const { resumeProfileSchema } =
-  require("../validators/resume-profile.validators");
-const { recordCandidateActivity } =
-  require("./candidate-activity.service");
+const {
+  resumeProfileSchema,
+} = require("../validators/resume-profile.validators");
+const { recordCandidateActivity } = require("./candidate-activity.service");
 
 const QUESTION_SELECT = {
   id: true,
@@ -23,7 +23,7 @@ const QUESTION_SELECT = {
   editedAt: true,
   editedById: true,
   createdAt: true,
-  updatedAt: true
+  updatedAt: true,
 };
 
 const QUESTION_SET_SELECT = {
@@ -42,8 +42,8 @@ const QUESTION_SET_SELECT = {
   updatedAt: true,
   questions: {
     select: QUESTION_SELECT,
-    orderBy: { displayOrder: "asc" }
-  }
+    orderBy: { displayOrder: "asc" },
+  },
 };
 
 const DEFAULT_GENERATION_TIMEOUT_MS = 120000;
@@ -57,16 +57,18 @@ function createQuestionError(statusCode, code, publicMessage) {
 }
 
 function getGenerationTimeoutMs(configuredTimeoutMs) {
-  const rawTimeout = configuredTimeoutMs === undefined
-    ? process.env.RESUME_PROFILE_PROCESSING_TIMEOUT_MS
-    : configuredTimeoutMs;
-  const timeoutMs = rawTimeout === undefined
-    ? DEFAULT_GENERATION_TIMEOUT_MS
-    : Number(rawTimeout);
+  const rawTimeout =
+    configuredTimeoutMs === undefined
+      ? process.env.RESUME_PROFILE_PROCESSING_TIMEOUT_MS
+      : configuredTimeoutMs;
+  const timeoutMs =
+    rawTimeout === undefined
+      ? DEFAULT_GENERATION_TIMEOUT_MS
+      : Number(rawTimeout);
 
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1) {
     throw new Error(
-      "RESUME_PROFILE_PROCESSING_TIMEOUT_MS must be a positive integer"
+      "RESUME_PROFILE_PROCESSING_TIMEOUT_MS must be a positive integer",
     );
   }
 
@@ -78,34 +80,34 @@ function mapGeneratorError(error) {
     return createQuestionError(
       504,
       "QUESTION_GENERATION_TIMEOUT",
-      "Question generation timed out"
+      "Question generation timed out",
     );
   }
   if (error && error.code === "PARSER_RATE_LIMITED") {
     return createQuestionError(
       429,
       "QUESTION_GENERATION_RATE_LIMITED",
-      "Question generation is temporarily rate limited"
+      "Question generation is temporarily rate limited",
     );
   }
   if (error && error.code === "PARSER_UNAVAILABLE") {
     return createQuestionError(
       503,
       "QUESTION_GENERATION_UNAVAILABLE",
-      "Question generation is temporarily unavailable"
+      "Question generation is temporarily unavailable",
     );
   }
   if (error && error.code === "PARSER_INVALID_OUTPUT") {
     return createQuestionError(
       502,
       "QUESTION_GENERATION_INVALID_OUTPUT",
-      "The question generator returned invalid data"
+      "The question generator returned invalid data",
     );
   }
   return createQuestionError(
     502,
     "QUESTION_GENERATION_FAILED",
-    "Question generation failed"
+    "Question generation failed",
   );
 }
 
@@ -123,34 +125,40 @@ function collectSourceValues(value, values = []) {
 }
 
 function evidenceMatches(question, profile, roleContext) {
-  const sources = question.sourceType === "RESUME"
-    ? collectSourceValues(profile)
-    : Object.values(roleContext).filter((value) => typeof value === "string");
+  const sources =
+    question.sourceType === "RESUME"
+      ? collectSourceValues(profile)
+      : Object.values(roleContext).filter((value) => typeof value === "string");
   const evidence = question.sourceEvidence.toLocaleLowerCase();
   return sources.some((source) =>
-    source.toLocaleLowerCase().includes(evidence)
+    source.toLocaleLowerCase().includes(evidence),
   );
 }
 
 function evidenceMatchesText(question, sourceText) {
-  return typeof sourceText === "string"
-    && sourceText.toLocaleLowerCase().includes(
-      question.sourceEvidence.toLocaleLowerCase()
-    );
+  return (
+    typeof sourceText === "string" &&
+    sourceText
+      .toLocaleLowerCase()
+      .includes(question.sourceEvidence.toLocaleLowerCase())
+  );
 }
 
 function coversRequiredContext(questions, roleContext) {
   const resumeCovered = questions.some(
-    (question) => question.sourceType === "RESUME"
+    (question) => question.sourceType === "RESUME",
   );
   const titleCovered = questions.some(
-    (question) => question.sourceType === "ROLE"
-      && evidenceMatchesText(question, roleContext.jobTitle)
+    (question) =>
+      question.sourceType === "ROLE" &&
+      evidenceMatchesText(question, roleContext.jobTitle),
   );
-  const descriptionCovered = !roleContext.jobDescription
-    || questions.some(
-      (question) => question.sourceType === "ROLE"
-        && evidenceMatchesText(question, roleContext.jobDescription)
+  const descriptionCovered =
+    !roleContext.jobDescription ||
+    questions.some(
+      (question) =>
+        question.sourceType === "ROLE" &&
+        evidenceMatchesText(question, roleContext.jobDescription),
     );
 
   return resumeCovered && titleCovered && descriptionCovered;
@@ -159,14 +167,14 @@ function coversRequiredContext(questions, roleContext) {
 function createInterviewQuestionService({
   prismaClient,
   questionGenerator = null,
-  generationTimeoutMs
+  generationTimeoutMs,
 }) {
   const timeoutMs = getGenerationTimeoutMs(generationTimeoutMs);
 
   async function findQuestionSet(candidateId, questionSetId) {
     return prismaClient.interviewQuestionSet.findFirst({
       where: { id: questionSetId, candidateId },
-      select: QUESTION_SET_SELECT
+      select: QUESTION_SET_SELECT,
     });
   }
 
@@ -178,16 +186,19 @@ function createInterviewQuestionService({
 
     return prismaClient.interviewQuestion.findFirst({
       where: { id: questionId, questionSetId },
-      select: QUESTION_SELECT
+      select: QUESTION_SELECT,
     });
   }
 
   async function generateQuestions(profile, roleContext) {
-    if (!questionGenerator || typeof questionGenerator.generate !== "function") {
+    if (
+      !questionGenerator ||
+      typeof questionGenerator.generate !== "function"
+    ) {
       throw createQuestionError(
         503,
         "QUESTION_GENERATOR_UNAVAILABLE",
-        "Question generation is unavailable until Gemini is configured"
+        "Question generation is unavailable until Gemini is configured",
       );
     }
 
@@ -196,45 +207,46 @@ function createInterviewQuestionService({
     let timeoutError = null;
     try {
       const generated = await Promise.race([
-        Promise.resolve().then(() => questionGenerator.generate({
-          confirmedProfile: profile,
-          roleContext,
-          signal: abortController.signal
-        })),
+        Promise.resolve().then(() =>
+          questionGenerator.generate({
+            confirmedProfile: profile,
+            roleContext,
+            signal: abortController.signal,
+          }),
+        ),
         new Promise((resolve, reject) => {
           timeoutId = setTimeout(() => {
             timeoutError = new Error("Question generation timed out");
             abortController.abort();
             reject(timeoutError);
           }, timeoutMs);
-        })
+        }),
       ]);
 
       const questionsResult = questionGenerationOutputSchema.safeParse({
-        questions: generated && generated.questions
+        questions: generated && generated.questions,
       });
       const metadataResult = questionGeneratorMetadataSchema.safeParse(
-        generated && generated.metadata
+        generated && generated.metadata,
       );
-      if (!questionsResult.success
-          || !metadataResult.success
-          || questionsResult.data.questions.some((question) =>
-            !evidenceMatches(question, profile, roleContext)
-          )
-          || !coversRequiredContext(
-            questionsResult.data.questions,
-            roleContext
-          )) {
+      if (
+        !questionsResult.success ||
+        !metadataResult.success ||
+        questionsResult.data.questions.some(
+          (question) => !evidenceMatches(question, profile, roleContext),
+        ) ||
+        !coversRequiredContext(questionsResult.data.questions, roleContext)
+      ) {
         throw createQuestionError(
           502,
           "QUESTION_GENERATION_INVALID_OUTPUT",
-          "The question generator returned invalid or unsupported data"
+          "The question generator returned invalid or unsupported data",
         );
       }
 
       return {
         questions: questionsResult.data.questions,
-        metadata: metadataResult.data
+        metadata: metadataResult.data,
       };
     } catch (error) {
       abortController.abort();
@@ -242,7 +254,7 @@ function createInterviewQuestionService({
         throw createQuestionError(
           504,
           "QUESTION_GENERATION_TIMEOUT",
-          "Question generation timed out"
+          "Question generation timed out",
         );
       }
       if (error && error.statusCode && error.publicMessage) {
@@ -260,7 +272,7 @@ function createInterviewQuestionService({
       resumeId,
       userId,
       actor,
-      roleContext
+      roleContext,
     }) {
       const resume = await prismaClient.resume.findFirst({
         where: { id: resumeId, candidateId },
@@ -270,40 +282,42 @@ function createInterviewQuestionService({
             select: {
               id: true,
               reviewStatus: true,
-              reviewedProfile: true
-            }
-          }
-        }
+              reviewedProfile: true,
+            },
+          },
+        },
       });
       if (!resume) {
         return null;
       }
 
       const profile = resume.profile;
-      if (!profile
-          || profile.reviewStatus !== "CONFIRMED"
-          || !profile.reviewedProfile) {
+      if (
+        !profile ||
+        profile.reviewStatus !== "CONFIRMED" ||
+        !profile.reviewedProfile
+      ) {
         throw createQuestionError(
           409,
           "RESUME_PROFILE_NOT_CONFIRMED",
-          "A confirmed resume profile is required to generate questions"
+          "A confirmed resume profile is required to generate questions",
         );
       }
 
       const validatedProfile = resumeProfileSchema.safeParse(
-        profile.reviewedProfile
+        profile.reviewedProfile,
       );
       if (!validatedProfile.success) {
         throw createQuestionError(
           500,
           "RESUME_PROFILE_DATA_INVALID",
-          "The confirmed resume profile is invalid"
+          "The confirmed resume profile is invalid",
         );
       }
 
       const generated = await generateQuestions(
         validatedProfile.data,
-        roleContext
+        roleContext,
       );
 
       return prismaClient.$transaction(async (transaction) => {
@@ -328,11 +342,11 @@ function createInterviewQuestionService({
                 rationale: question.rationale,
                 sourceType: question.sourceType,
                 sourceEvidence: question.sourceEvidence,
-                displayOrder
-              }))
-            }
+                displayOrder,
+              })),
+            },
           },
-          select: QUESTION_SET_SELECT
+          select: QUESTION_SET_SELECT,
         });
 
         await recordCandidateActivity(transaction, {
@@ -342,9 +356,42 @@ function createInterviewQuestionService({
           actor,
           metadata: {
             questionSetId: questionSet.id,
-            questionCount: generated.questions.length
-          }
+            questionCount: generated.questions.length,
+          },
         });
+
+        const candidate = await transaction.candidate.findUnique({
+          where: { id: candidateId },
+          select: { currentStatus: true },
+        });
+
+        if (
+          candidate &&
+          ["NEW", "RESUME_REVIEWED"].includes(candidate.currentStatus)
+        ) {
+          const statusUpdate = await transaction.candidate.updateMany({
+            where: {
+              id: candidateId,
+              currentStatus: candidate.currentStatus,
+            },
+            data: {
+              currentStatus: "HR_SCREENING",
+            },
+          });
+
+          if (statusUpdate.count === 1) {
+            await recordCandidateActivity(transaction, {
+              candidateId,
+              eventType: "CANDIDATE_STATUS_CHANGED",
+              description:
+                "Candidate status automatically updated after screening questions were generated",
+              metadata: {
+                previousStatus: candidate.currentStatus,
+                newStatus: "HR_SCREENING",
+              },
+            });
+          }
+        }
 
         return questionSet;
       });
@@ -353,7 +400,7 @@ function createInterviewQuestionService({
     async listQuestionSets({ candidateId }) {
       const candidate = await prismaClient.candidate.findUnique({
         where: { id: candidateId },
-        select: { id: true }
+        select: { id: true },
       });
       if (!candidate) {
         return null;
@@ -362,7 +409,7 @@ function createInterviewQuestionService({
       return prismaClient.interviewQuestionSet.findMany({
         where: { candidateId },
         select: QUESTION_SET_SELECT,
-        orderBy: { createdAt: "desc" }
+        orderBy: { createdAt: "desc" },
       });
     },
 
@@ -370,13 +417,7 @@ function createInterviewQuestionService({
       return findQuestionSet(candidateId, questionSetId);
     },
 
-    async addQuestion({
-      candidateId,
-      questionSetId,
-      userId,
-      actor,
-      question
-    }) {
+    async addQuestion({ candidateId, questionSetId, userId, actor, question }) {
       const questionSet = await findQuestionSet(candidateId, questionSetId);
       if (!questionSet) {
         return null;
@@ -384,7 +425,7 @@ function createInterviewQuestionService({
       const lastQuestion = await prismaClient.interviewQuestion.findFirst({
         where: { questionSetId },
         select: { displayOrder: true },
-        orderBy: { displayOrder: "desc" }
+        orderBy: { displayOrder: "desc" },
       });
 
       return prismaClient.$transaction(async (transaction) => {
@@ -398,9 +439,9 @@ function createInterviewQuestionService({
             sourceType: "MANUAL",
             sourceEvidence: question.sourceEvidence || null,
             displayOrder: lastQuestion ? lastQuestion.displayOrder + 1 : 0,
-            createdById: userId
+            createdById: userId,
           },
-          select: QUESTION_SELECT
+          select: QUESTION_SELECT,
         });
 
         await recordCandidateActivity(transaction, {
@@ -408,7 +449,7 @@ function createInterviewQuestionService({
           eventType: "QUESTION_SET_UPDATED",
           description: "Screening question added",
           actor,
-          metadata: { questionSetId, questionId: created.id }
+          metadata: { questionSetId, questionId: created.id },
         });
 
         return created;
@@ -421,9 +462,13 @@ function createInterviewQuestionService({
       questionId,
       userId,
       actor,
-      updates
+      updates,
     }) {
-      const existing = await findQuestion(candidateId, questionSetId, questionId);
+      const existing = await findQuestion(
+        candidateId,
+        questionSetId,
+        questionId,
+      );
       if (!existing) {
         return null;
       }
@@ -434,8 +479,8 @@ function createInterviewQuestionService({
           data: {
             ...updates,
             editedAt: new Date(),
-            editedById: userId
-          }
+            editedById: userId,
+          },
         });
         if (result.count !== 1) {
           return null;
@@ -449,26 +494,30 @@ function createInterviewQuestionService({
           metadata: {
             questionSetId,
             questionId,
-            changedFields: Object.keys(updates)
-          }
+            changedFields: Object.keys(updates),
+          },
         });
 
         return transaction.interviewQuestion.findFirst({
           where: { id: questionId, questionSetId },
-          select: QUESTION_SELECT
+          select: QUESTION_SELECT,
         });
       });
     },
 
     async deleteQuestion({ candidateId, questionSetId, questionId, actor }) {
-      const existing = await findQuestion(candidateId, questionSetId, questionId);
+      const existing = await findQuestion(
+        candidateId,
+        questionSetId,
+        questionId,
+      );
       if (!existing) {
         return null;
       }
 
       return prismaClient.$transaction(async (transaction) => {
         const result = await transaction.interviewQuestion.deleteMany({
-          where: { id: questionId, questionSetId }
+          where: { id: questionId, questionSetId },
         });
         if (result.count !== 1) {
           return null;
@@ -479,7 +528,7 @@ function createInterviewQuestionService({
           eventType: "SCREENING_QUESTION_DELETED",
           description: "Screening question deleted",
           actor,
-          metadata: { questionSetId, questionId }
+          metadata: { questionSetId, questionId },
         });
 
         return { id: questionId };
@@ -491,16 +540,20 @@ function createInterviewQuestionService({
       questionSetId,
       questionId,
       selected,
-      actor
+      actor,
     }) {
-      const existing = await findQuestion(candidateId, questionSetId, questionId);
+      const existing = await findQuestion(
+        candidateId,
+        questionSetId,
+        questionId,
+      );
       if (!existing) {
         return null;
       }
       return prismaClient.$transaction(async (transaction) => {
         const result = await transaction.interviewQuestion.updateMany({
           where: { id: questionId, questionSetId },
-          data: { selected }
+          data: { selected },
         });
         if (result.count !== 1) {
           return null;
@@ -514,23 +567,18 @@ function createInterviewQuestionService({
               ? "Screening question selected for assessment"
               : "Screening question removed from assessment selection",
             actor,
-            metadata: { questionSetId, questionId, selected }
+            metadata: { questionSetId, questionId, selected },
           });
         }
 
         return transaction.interviewQuestion.findFirst({
           where: { id: questionId, questionSetId },
-          select: QUESTION_SELECT
+          select: QUESTION_SELECT,
         });
       });
     },
 
-    async reorderQuestions({
-      candidateId,
-      questionSetId,
-      questionIds,
-      actor
-    }) {
+    async reorderQuestions({ candidateId, questionSetId, questionIds, actor }) {
       const questionSet = await findQuestionSet(candidateId, questionSetId);
       if (!questionSet) {
         return null;
@@ -538,15 +586,19 @@ function createInterviewQuestionService({
 
       const existingQuestions = await prismaClient.interviewQuestion.findMany({
         where: { questionSetId },
-        select: { id: true, displayOrder: true }
+        select: { id: true, displayOrder: true },
       });
-      const existingIds = new Set(existingQuestions.map((question) => question.id));
-      if (questionIds.length !== existingIds.size
-          || questionIds.some((id) => !existingIds.has(id))) {
+      const existingIds = new Set(
+        existingQuestions.map((question) => question.id),
+      );
+      if (
+        questionIds.length !== existingIds.size ||
+        questionIds.some((id) => !existingIds.has(id))
+      ) {
         throw createQuestionError(
           400,
           "QUESTION_ORDER_INVALID",
-          "The order must include every question in this set exactly once"
+          "The order must include every question in this set exactly once",
         );
       }
 
@@ -554,28 +606,32 @@ function createInterviewQuestionService({
         .sort((left, right) => left.displayOrder - right.displayOrder)
         .map((question) => question.id);
       const orderChanged = currentOrder.some(
-        (id, index) => id !== questionIds[index]
+        (id, index) => id !== questionIds[index],
       );
       const maxOrder = existingQuestions.reduce(
         (maximum, question) => Math.max(maximum, question.displayOrder),
-        -1
+        -1,
       );
       const offset = maxOrder + existingQuestions.length + 1;
       return prismaClient.$transaction(async (transaction) => {
         await transaction.interviewQuestion.updateMany({
           where: { questionSetId },
-          data: { displayOrder: { increment: offset } }
+          data: { displayOrder: { increment: offset } },
         });
-        for (let displayOrder = 0; displayOrder < questionIds.length; displayOrder += 1) {
+        for (
+          let displayOrder = 0;
+          displayOrder < questionIds.length;
+          displayOrder += 1
+        ) {
           const result = await transaction.interviewQuestion.updateMany({
             where: { id: questionIds[displayOrder], questionSetId },
-            data: { displayOrder }
+            data: { displayOrder },
           });
           if (result.count !== 1) {
             throw createQuestionError(
               409,
               "QUESTION_SET_CHANGED",
-              "The question set changed while reordering"
+              "The question set changed while reordering",
             );
           }
         }
@@ -586,16 +642,16 @@ function createInterviewQuestionService({
             eventType: "QUESTION_SET_UPDATED",
             description: "Screening question order updated",
             actor,
-            metadata: { questionSetId, questionCount: questionIds.length }
+            metadata: { questionSetId, questionCount: questionIds.length },
           });
         }
 
         return transaction.interviewQuestionSet.findFirst({
           where: { id: questionSetId, candidateId },
-          select: QUESTION_SET_SELECT
+          select: QUESTION_SET_SELECT,
         });
       });
-    }
+    },
   };
 }
 

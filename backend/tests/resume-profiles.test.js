@@ -3,14 +3,14 @@ const { once } = require("node:events");
 const test = require("node:test");
 const jwt = require("jsonwebtoken");
 const createApp = require("../src/app");
-const createGeminiResumeProfileParser =
-  require("../src/services/parsing/gemini-resume-profile-parser");
-const { resumeProfileSchema } =
-  require("../src/validators/resume-profile.validators");
+const createGeminiResumeProfileParser = require("../src/services/parsing/gemini-resume-profile-parser");
+const {
+  resumeProfileSchema,
+} = require("../src/validators/resume-profile.validators");
 
 const jwtConfig = {
   secret: "resume-profile-tests-secret-at-least-32-bytes",
-  expiresIn: "15m"
+  expiresIn: "15m",
 };
 const candidateId = "profile-test-candidate";
 const resumeId = "profile-test-resume";
@@ -26,7 +26,7 @@ function exampleProfile() {
     education: [],
     projects: [],
     achievements: [],
-    certifications: []
+    certifications: [],
   };
 }
 
@@ -42,42 +42,73 @@ function createFakePrisma(role = "HR") {
     id: hrId,
     name: "Profile HR",
     email: "profile-hr@example.test",
-    role
+    role,
   };
+
   const resume = {
     id: resumeId,
     candidateId,
     extractionStatus: "COMPLETED",
     extractedText: "Resume text that must remain private and unchanged",
-    fileType: "PDF"
+    fileType: "PDF",
   };
+
   const profiles = [];
   const activities = [];
   let nextId = 1;
   let nextActivityId = 1;
   let candidateUpdateCalls = 0;
+
+  const candidateRecord = {
+    id: candidateId,
+    currentStatus: "NEW",
+  };
+
   const prismaClient = {
     user: {
       async findUnique({ where }) {
         return where.id === user.id ? user : null;
-      }
+      },
     },
+
     candidate: {
+      async findUnique({ where }) {
+        return where.id === candidateRecord.id ? { ...candidateRecord } : null;
+      },
+
+      async updateMany({ where, data }) {
+        if (
+          where.id !== candidateRecord.id ||
+          candidateRecord.currentStatus !== where.currentStatus
+        ) {
+          return { count: 0 };
+        }
+
+        Object.assign(candidateRecord, data);
+        return { count: 1 };
+      },
+
       async update() {
         candidateUpdateCalls += 1;
         throw new Error("Resume profile service must not update candidates");
-      }
+      },
     },
+
     resume: {
       async findFirst({ where }) {
-        return where.id === resume.id && where.candidateId === resume.candidateId
+        return where.id === resume.id &&
+          where.candidateId === resume.candidateId
           ? resume
           : null;
-      }
+      },
     },
+
     resumeProfile: {
       async findUnique({ where }) {
-        return profiles.find((profile) => profile.resumeId === where.resumeId) || null;
+        return (
+          profiles.find((profile) => profile.resumeId === where.resumeId) ||
+          null
+        );
       },
 
       async create({ data }) {
@@ -86,7 +117,9 @@ function createFakePrisma(role = "HR") {
           error.code = "P2002";
           throw error;
         }
+
         const now = new Date();
+
         const profile = {
           id: `profile-${nextId++}`,
           reviewStatus: "NOT_STARTED",
@@ -105,54 +138,65 @@ function createFakePrisma(role = "HR") {
           confirmedById: null,
           createdAt: now,
           updatedAt: now,
-          ...data
+          ...data,
         };
+
         profiles.push(profile);
         return profile;
       },
 
       async update({ where, data }) {
         const profile = profiles.find((entry) => entry.id === where.id);
+
         if (!profile) {
           throw new Error("Profile not found");
         }
+
         Object.assign(profile, data, { updatedAt: new Date() });
         return profile;
       },
 
       async updateMany({ where, data }) {
-        const profile = profiles.find((entry) =>
-          entry.id === where.id
-          && Object.entries(where).every(([key, condition]) =>
-            matchesCondition(entry[key], condition)
-          )
+        const profile = profiles.find(
+          (entry) =>
+            entry.id === where.id &&
+            Object.entries(where).every(([key, condition]) =>
+              matchesCondition(entry[key], condition),
+            ),
         );
+
         if (!profile) {
           return { count: 0 };
         }
+
         const updates = { ...data };
+
         if (updates.attemptCount && updates.attemptCount.increment) {
-          updates.attemptCount = profile.attemptCount
-            + updates.attemptCount.increment;
+          updates.attemptCount =
+            profile.attemptCount + updates.attemptCount.increment;
         }
+
         Object.assign(profile, updates, { updatedAt: new Date() });
         return { count: 1 };
-      }
+      },
     },
+
     candidateActivity: {
       async create({ data }) {
         const activity = {
           id: `activity-${nextActivityId++}`,
           createdAt: new Date(),
-          ...data
+          ...data,
         };
+
         activities.push(activity);
         return activity;
-      }
+      },
     },
+
     async $transaction(callback) {
       return callback(prismaClient);
-    }
+    },
   };
 
   return {
@@ -160,18 +204,23 @@ function createFakePrisma(role = "HR") {
     profiles,
     activities,
     resume,
+    candidateRecord,
+
     get candidateUpdateCalls() {
       return candidateUpdateCalls;
-    }
+    },
   };
 }
 
 async function startTestServer(app, t) {
   const server = app.listen(0);
   await once(server, "listening");
-  t.after(() => new Promise((resolve, reject) => {
-    server.close((error) => error ? reject(error) : resolve());
-  }));
+  t.after(
+    () =>
+      new Promise((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+      }),
+  );
   return `http://127.0.0.1:${server.address().port}`;
 }
 
@@ -187,31 +236,40 @@ function jsonRequest(url, method, body, token = tokenFor()) {
   return fetch(url, {
     method,
     headers,
-    ...(body === undefined ? {} : { body: JSON.stringify(body) })
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
 }
 
 test("resume profile schema accepts null and empty values and rejects unknown fields", () => {
   assert.equal(resumeProfileSchema.safeParse(exampleProfile()).success, true);
-  assert.equal(resumeProfileSchema.safeParse({
-    ...exampleProfile(),
-    inventedField: "not allowed"
-  }).success, false);
-  assert.equal(resumeProfileSchema.safeParse({
-    ...exampleProfile(),
-    totalExperienceYears: "five"
-  }).success, false);
-  assert.equal(resumeProfileSchema.safeParse({
-    ...exampleProfile(),
-    currentRole: { title: null, company: null, extra: true }
-  }).success, false);
+  assert.equal(
+    resumeProfileSchema.safeParse({
+      ...exampleProfile(),
+      inventedField: "not allowed",
+    }).success,
+    false,
+  );
+  assert.equal(
+    resumeProfileSchema.safeParse({
+      ...exampleProfile(),
+      totalExperienceYears: "five",
+    }).success,
+    false,
+  );
+  assert.equal(
+    resumeProfileSchema.safeParse({
+      ...exampleProfile(),
+      currentRole: { title: null, company: null, extra: true },
+    }).success,
+    false,
+  );
 });
 
 test("resume profile APIs require authentication, enforce ownership, and fail closed without a parser", async (t) => {
   const fake = createFakePrisma();
   const app = createApp({
     prismaClient: fake.prismaClient,
-    jwtConfigProvider: () => jwtConfig
+    jwtConfigProvider: () => jwtConfig,
   });
   const baseUrl = await startTestServer(app, t);
   const profileUrl = `${baseUrl}/api/candidates/${candidateId}/resumes/${resumeId}/profile`;
@@ -228,19 +286,19 @@ test("resume profile APIs require authentication, enforce ownership, and fail cl
 
   const mismatchedCandidate = await fetch(
     `${baseUrl}/api/candidates/other-candidate/resumes/${resumeId}/profile`,
-    { headers: { authorization: `Bearer ${tokenFor()}` } }
+    { headers: { authorization: `Bearer ${tokenFor()}` } },
   );
   assert.equal(mismatchedCandidate.status, 404);
 
   const nonHrFake = createFakePrisma("RECRUITER");
   const nonHrApp = createApp({
     prismaClient: nonHrFake.prismaClient,
-    jwtConfigProvider: () => jwtConfig
+    jwtConfigProvider: () => jwtConfig,
   });
   const nonHrBaseUrl = await startTestServer(nonHrApp, t);
   const forbidden = await fetch(
     `${nonHrBaseUrl}/api/candidates/${candidateId}/resumes/${resumeId}/profile`,
-    { headers: { authorization: `Bearer ${tokenFor()}` } }
+    { headers: { authorization: `Bearer ${tokenFor()}` } },
   );
   assert.equal(forbidden.status, 403);
 });
@@ -260,16 +318,16 @@ test("resume profile parsing is idempotent and HR review is preserved and confir
           assert.ok(options.signal instanceof AbortSignal);
           return {
             status: "completed",
-            output_text: JSON.stringify(exampleProfile())
+            output_text: JSON.stringify(exampleProfile()),
           };
-        }
-      }
-    }
+        },
+      },
+    },
   });
   const app = createApp({
     prismaClient: fake.prismaClient,
     jwtConfigProvider: () => jwtConfig,
-    resumeProfileParser: profileParser
+    resumeProfileParser: profileParser,
   });
   const baseUrl = await startTestServer(app, t);
   const profileUrl = `${baseUrl}/api/candidates/${candidateId}/resumes/${resumeId}/profile`;
@@ -286,10 +344,25 @@ test("resume profile parsing is idempotent and HR review is preserved and confir
   assert.equal(parsedBody.data.profile.model, "test-model");
   assert.equal(parsedBody.data.profile.reviewedProfile, null);
   assert.equal("storagePath" in parsedBody.data.profile, false);
+  // assert.deepEqual(
+  //   fake.activities.map((activity) => activity.eventType),
+  //   ["RESUME_PARSING_COMPLETED"],
+  // );
+
   assert.deepEqual(
     fake.activities.map((activity) => activity.eventType),
-    ["RESUME_PARSING_COMPLETED"]
+    ["RESUME_PARSING_COMPLETED", "CANDIDATE_STATUS_CHANGED"],
   );
+
+  assert.equal(fake.activities[0].actorType, "SYSTEM");
+  assert.equal(fake.activities[0].actorName, "System");
+
+  assert.equal(fake.activities[1].actorType, "SYSTEM");
+  assert.equal(fake.activities[1].actorName, "System");
+  assert.deepEqual(fake.activities[1].metadata, {
+    previousStatus: "NEW",
+    newStatus: "RESUME_REVIEWED",
+  });
   assert.equal(fake.activities[0].actorType, "SYSTEM");
   assert.equal(fake.activities[0].actorName, "System");
 
@@ -297,35 +370,40 @@ test("resume profile parsing is idempotent and HR review is preserved and confir
   assert.equal(repeatedParse.status, 200);
   assert.equal((await repeatedParse.json()).data.reused, true);
   assert.equal(parserCalls, 1);
-  assert.equal(fake.activities.length, 1);
+  // assert.equal(fake.activities.length, 1);
+  assert.equal(fake.activities.length, 2);
 
   const reviewedProfile = {
     ...exampleProfile(),
     professionalSummary: "HR-confirmed summary",
-    skills: ["JavaScript", "React"]
+    skills: ["JavaScript", "React"],
   };
   const savedReview = await jsonRequest(
     `${profileUrl}/review`,
     "PUT",
-    reviewedProfile
+    reviewedProfile,
   );
   const savedReviewBody = await savedReview.json();
   assert.equal(savedReview.status, 200);
   assert.equal(savedReviewBody.data.profile.reviewStatus, "IN_REVIEW");
-  assert.deepEqual(savedReviewBody.data.profile.proposedProfile, exampleProfile());
-  assert.deepEqual(savedReviewBody.data.profile.reviewedProfile, reviewedProfile);
+  assert.deepEqual(
+    savedReviewBody.data.profile.proposedProfile,
+    exampleProfile(),
+  );
+  assert.deepEqual(
+    savedReviewBody.data.profile.reviewedProfile,
+    reviewedProfile,
+  );
 
   const invalidReview = await jsonRequest(`${profileUrl}/review`, "PUT", {
     ...reviewedProfile,
-    storagePath: "must-not-be-accepted"
+    storagePath: "must-not-be-accepted",
   });
   assert.equal(invalidReview.status, 400);
 
-  const reprocess = await jsonRequest(
-    `${profileUrl}/parse`,
-    "POST",
-    { reprocess: true }
-  );
+  const reprocess = await jsonRequest(`${profileUrl}/parse`, "POST", {
+    reprocess: true,
+  });
   assert.equal(reprocess.status, 409);
   assert.equal(parserCalls, 1);
   assert.deepEqual(fake.profiles[0].reviewedProfile, reviewedProfile);
@@ -337,38 +415,51 @@ test("resume profile parsing is idempotent and HR review is preserved and confir
   assert.ok(confirmedBody.data.profile.confirmedAt);
   assert.equal("confirmedById" in confirmedBody.data.profile, false);
   assert.equal(fake.profiles[0].confirmedById, hrId);
-  assert.deepEqual(
+
+    assert.deepEqual(
     fake.activities.map((activity) => activity.eventType),
     [
       "RESUME_PARSING_COMPLETED",
+      "CANDIDATE_STATUS_CHANGED",
       "RESUME_REVIEW_SAVED",
-      "RESUME_CONFIRMED"
-    ]
+      "RESUME_CONFIRMED",
+    ],
   );
-  assert.equal(fake.activities[1].actorName, "Profile HR");
+
+  // HR review activity
+  assert.equal(fake.activities[2].actorName, "Profile HR");
+
+  // Candidate status remains RESUME_REVIEWED after HR confirmation
+  assert.equal(fake.candidateRecord.currentStatus, "RESUME_REVIEWED");
+
+  // assert.equal(fake.activities[1].actorName, "Profile HR");
+  assert.equal(fake.activities[2].actorName, "Profile HR");
 
   const editAfterConfirm = await jsonRequest(
     `${profileUrl}/review`,
     "PUT",
-    exampleProfile()
+    exampleProfile(),
   );
   assert.equal(editAfterConfirm.status, 409);
 
   const reprocessAfterConfirm = await jsonRequest(
     `${profileUrl}/parse`,
     "POST",
-    { reprocess: true }
+    { reprocess: true },
   );
   assert.equal(reprocessAfterConfirm.status, 409);
 
   const confirmAgain = await jsonRequest(`${profileUrl}/confirm`, "POST", {});
   assert.equal(confirmAgain.status, 200);
   assert.deepEqual(fake.profiles[0].reviewedProfile, reviewedProfile);
-  assert.equal(fake.resume.extractedText, "Resume text that must remain private and unchanged");
+  assert.equal(
+    fake.resume.extractedText,
+    "Resume text that must remain private and unchanged",
+  );
   assert.equal(fake.candidateUpdateCalls, 0);
 
   const retrieved = await fetch(profileUrl, {
-    headers: { authorization: `Bearer ${tokenFor()}` }
+    headers: { authorization: `Bearer ${tokenFor()}` },
   });
   const retrievedBody = await retrieved.json();
   assert.equal(retrieved.status, 200);
@@ -392,13 +483,13 @@ test("invalid parser output is rejected and stored only as a sanitized failure",
               status: "completed",
               output_text: JSON.stringify({
                 ...exampleProfile(),
-                unsupported: "value"
-              })
+                unsupported: "value",
+              }),
             };
-          }
-        }
-      }
-    })
+          },
+        },
+      },
+    }),
   });
   const baseUrl = await startTestServer(app, t);
   const profileUrl = `${baseUrl}/api/candidates/${candidateId}/resumes/${resumeId}/profile`;
@@ -412,11 +503,9 @@ test("invalid parser output is rejected and stored only as a sanitized failure",
   assert.equal(fake.profiles[0].lastErrorCode, "PARSER_INVALID_OUTPUT");
   assert.equal(fake.profiles[0].proposedProfile, null);
 
-  const retry = await jsonRequest(
-    `${profileUrl}/parse`,
-    "POST",
-    { reprocess: true }
-  );
+  const retry = await jsonRequest(`${profileUrl}/parse`, "POST", {
+    reprocess: true,
+  });
   assert.equal(retry.status, 409);
   assert.equal((await retry.json()).code, "RESUME_PROFILE_RETRY_NOT_ALLOWED");
   assert.equal(parserCalls, 1);
@@ -442,15 +531,14 @@ test("failed parsing can be retried without creating a second profile", async (t
             provider: "approved-test-adapter",
             model: "test-model",
             parserVersion: "1",
-            schemaVersion: "1"
-          }
+            schemaVersion: "1",
+          },
         };
-      }
-    }
+      },
+    },
   });
   const baseUrl = await startTestServer(app, t);
-  const parseUrl =
-    `${baseUrl}/api/candidates/${candidateId}/resumes/${resumeId}/profile/parse`;
+  const parseUrl = `${baseUrl}/api/candidates/${candidateId}/resumes/${resumeId}/profile/parse`;
 
   const firstAttempt = await jsonRequest(parseUrl, "POST", {});
   assert.equal(firstAttempt.status, 504);
@@ -477,12 +565,11 @@ test("transient parsing failures stop after three attempts including explicit re
         const error = new Error("provider timed out");
         error.code = "PARSER_TIMEOUT";
         throw error;
-      }
-    }
+      },
+    },
   });
   const baseUrl = await startTestServer(app, t);
-  const parseUrl =
-    `${baseUrl}/api/candidates/${candidateId}/resumes/${resumeId}/profile/parse`;
+  const parseUrl = `${baseUrl}/api/candidates/${candidateId}/resumes/${resumeId}/profile/parse`;
 
   const first = await jsonRequest(parseUrl, "POST", {});
   assert.equal(first.status, 504);
@@ -491,11 +578,9 @@ test("transient parsing failures stop after three attempts including explicit re
   const third = await jsonRequest(parseUrl, "POST", {});
   assert.equal(third.status, 504);
 
-  const explicitOverLimit = await jsonRequest(
-    parseUrl,
-    "POST",
-    { reprocess: true }
-  );
+  const explicitOverLimit = await jsonRequest(parseUrl, "POST", {
+    reprocess: true,
+  });
   const overLimitBody = await explicitOverLimit.json();
   assert.equal(explicitOverLimit.status, 409);
   assert.equal(overLimitBody.code, "RESUME_PROFILE_RETRY_EXHAUSTED");
@@ -526,7 +611,7 @@ test("stale processing profiles are atomically reclaimed and retried", async (t)
     confirmedAt: null,
     confirmedById: null,
     createdAt: now,
-    updatedAt: now
+    updatedAt: now,
   });
   let parserCalls = 0;
   const app = createApp({
@@ -542,15 +627,14 @@ test("stale processing profiles are atomically reclaimed and retried", async (t)
             provider: "approved-test-adapter",
             model: "test-model",
             parserVersion: "1",
-            schemaVersion: "1"
-          }
+            schemaVersion: "1",
+          },
         };
-      }
-    }
+      },
+    },
   });
   const baseUrl = await startTestServer(app, t);
-  const parseUrl =
-    `${baseUrl}/api/candidates/${candidateId}/resumes/${resumeId}/profile/parse`;
+  const parseUrl = `${baseUrl}/api/candidates/${candidateId}/resumes/${resumeId}/profile/parse`;
 
   const response = await jsonRequest(parseUrl, "POST", {});
   const body = await response.json();
@@ -579,22 +663,22 @@ test("concurrent parse requests share one active parser execution", async (t) =>
         parserCalls += 1;
         signalParserStarted();
         return new Promise((resolve) => {
-          releaseParser = () => resolve({
-            proposedProfile: exampleProfile(),
-            metadata: {
-              provider: "approved-test-adapter",
-              model: "test-model",
-              parserVersion: "1",
-              schemaVersion: "1"
-            }
-          });
+          releaseParser = () =>
+            resolve({
+              proposedProfile: exampleProfile(),
+              metadata: {
+                provider: "approved-test-adapter",
+                model: "test-model",
+                parserVersion: "1",
+                schemaVersion: "1",
+              },
+            });
         });
-      }
-    }
+      },
+    },
   });
   const baseUrl = await startTestServer(app, t);
-  const parseUrl =
-    `${baseUrl}/api/candidates/${candidateId}/resumes/${resumeId}/profile/parse`;
+  const parseUrl = `${baseUrl}/api/candidates/${candidateId}/resumes/${resumeId}/profile/parse`;
 
   const firstRequest = jsonRequest(parseUrl, "POST", {});
   await parserStarted;
@@ -634,25 +718,28 @@ test("processing timeout aborts and fails the profile before retrying after pars
               provider: "approved-test-adapter",
               model: "test-model",
               parserVersion: "1",
-              schemaVersion: "1"
-            }
+              schemaVersion: "1",
+            },
           });
         }
         return new Promise((resolve, reject) => {
-          signal.addEventListener("abort", () => {
-            abortObserved = true;
-            setTimeout(() => {
-              reject(new Error("cancelled"));
-              markParserSettled();
-            }, 0);
-          }, { once: true });
+          signal.addEventListener(
+            "abort",
+            () => {
+              abortObserved = true;
+              setTimeout(() => {
+                reject(new Error("cancelled"));
+                markParserSettled();
+              }, 0);
+            },
+            { once: true },
+          );
         });
-      }
-    }
+      },
+    },
   });
   const baseUrl = await startTestServer(app, t);
-  const parseUrl =
-    `${baseUrl}/api/candidates/${candidateId}/resumes/${resumeId}/profile/parse`;
+  const parseUrl = `${baseUrl}/api/candidates/${candidateId}/resumes/${resumeId}/profile/parse`;
 
   const timedOut = await jsonRequest(parseUrl, "POST", {});
   assert.equal(timedOut.status, 504);
@@ -688,18 +775,20 @@ test("a timed-out unsettled parser is not duplicated and cannot overwrite the fa
         parserCalls += 1;
         return new Promise((resolve) => {
           releaseParser = resolve;
-          signal.addEventListener("abort", () => {
-            abortObserved = true;
-          }, { once: true });
+          signal.addEventListener(
+            "abort",
+            () => {
+              abortObserved = true;
+            },
+            { once: true },
+          );
         });
-      }
-    }
+      },
+    },
   });
   const baseUrl = await startTestServer(app, t);
-  const parseUrl =
-    `${baseUrl}/api/candidates/${candidateId}/resumes/${resumeId}/profile/parse`;
-  const profileUrl =
-    `${baseUrl}/api/candidates/${candidateId}/resumes/${resumeId}/profile`;
+  const parseUrl = `${baseUrl}/api/candidates/${candidateId}/resumes/${resumeId}/profile/parse`;
+  const profileUrl = `${baseUrl}/api/candidates/${candidateId}/resumes/${resumeId}/profile`;
 
   const timedOut = await jsonRequest(parseUrl, "POST", {});
   assert.equal(timedOut.status, 504);
@@ -720,8 +809,8 @@ test("a timed-out unsettled parser is not duplicated and cannot overwrite the fa
       provider: "approved-test-adapter",
       model: "test-model",
       parserVersion: "1",
-      schemaVersion: "1"
-    }
+      schemaVersion: "1",
+    },
   });
   await new Promise(setImmediate);
 

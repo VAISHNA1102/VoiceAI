@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Link,
   NavLink,
@@ -6,74 +6,134 @@ import {
   useLocation,
   useNavigate,
   useParams,
-} from 'react-router-dom'
-import { AssessmentAudioSection } from '../components/candidates/AssessmentAudioSection'
-import { useAuth } from '../hooks/useAuth'
-import { useCandidateDetails } from '../hooks/useCandidateDetails'
-import { useCandidateResumes } from '../hooks/useCandidateResumes'
-import { useResumeProfile } from '../hooks/useResumeProfile'
+} from "react-router-dom";
+import { AssessmentAudioSection } from "../components/candidates/AssessmentAudioSection";
+import { useAuth } from "../hooks/useAuth";
+import { useCandidateDetails } from "../hooks/useCandidateDetails";
+import { useCandidateResumes } from "../hooks/useCandidateResumes";
+import { useResumeProfile } from "../hooks/useResumeProfile";
 import {
   CANDIDATE_STATUSES,
   CANDIDATE_STATUS_LABELS,
   CANDIDATE_STATUS_STYLES,
-} from '../utils/candidates'
+} from "../utils/candidates";
 
 function OverviewIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" />
+    <svg
+      viewBox="0 0 24 24"
+      className="h-5 w-5"
+      fill="none"
+      stroke="currentColor"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.8"
+        d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"
+      />
     </svg>
-  )
+  );
 }
 
 function ResumeIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M7 3.75h7l4.25 4.5v12H7a2 2 0 0 1-2-2v-12a2.5 2.5 0 0 1 2-2.5Zm7 0v5h4.25M8.5 13h7m-7 3.5h7" />
+    <svg
+      viewBox="0 0 24 24"
+      className="h-5 w-5"
+      fill="none"
+      stroke="currentColor"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.8"
+        d="M7 3.75h7l4.25 4.5v12H7a2 2 0 0 1-2-2v-12a2.5 2.5 0 0 1 2-2.5Zm7 0v5h4.25M8.5 13h7m-7 3.5h7"
+      />
     </svg>
-  )
+  );
 }
 
 function ScreeningIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-5 4v-6.5A2.5 2.5 0 0 1 4 11V5.5Zm4 2h8m-8 4h5" />
+    <svg
+      viewBox="0 0 24 24"
+      className="h-5 w-5"
+      fill="none"
+      stroke="currentColor"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.8"
+        d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-5 4v-6.5A2.5 2.5 0 0 1 4 11V5.5Zm4 2h8m-8 4h5"
+      />
     </svg>
-  )
+  );
 }
 
 function AssessmentIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M8 4.5h8M9 3h6a1 1 0 0 1 1 1v2H8V4a1 1 0 0 1 1-1ZM6 5.5h-1v15h14v-15h-1M8.5 12l2.25 2.25L15.5 9.5" />
+    <svg
+      viewBox="0 0 24 24"
+      className="h-5 w-5"
+      fill="none"
+      stroke="currentColor"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.8"
+        d="M8 4.5h8M9 3h6a1 1 0 0 1 1 1v2H8V4a1 1 0 0 1 1-1ZM6 5.5h-1v15h14v-15h-1M8.5 12l2.25 2.25L15.5 9.5"
+      />
     </svg>
-  )
+  );
 }
 
 function AudioIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M4 10v4m4-8v12m4-15v18m4-14v10m4-7v4" />
+    <svg
+      viewBox="0 0 24 24"
+      className="h-5 w-5"
+      fill="none"
+      stroke="currentColor"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.8"
+        d="M4 10v4m4-8v12m4-15v18m4-14v10m4-7v4"
+      />
     </svg>
-  )
+  );
 }
 
 function ActivityIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M4 19.5h16M5 16l4-4 3 2 6-7m0 0h-4m4 0v4" />
+    <svg
+      viewBox="0 0 24 24"
+      className="h-5 w-5"
+      fill="none"
+      stroke="currentColor"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.8"
+        d="M4 19.5h16M5 16l4-4 3 2 6-7m0 0h-4m4 0v4"
+      />
     </svg>
-  )
+  );
 }
 
 const WORKSPACE_SECTIONS = [
-  { path: 'overview', label: 'Overview', Icon: OverviewIcon },
-  { path: 'resume', label: 'Resume', Icon: ResumeIcon },
-  { path: 'screening', label: 'Screening', Icon: ScreeningIcon },
-  { path: 'assessment', label: 'Assessment', Icon: AssessmentIcon },
-  { path: 'audio', label: 'Audio & Transcript', Icon: AudioIcon },
-  { path: 'activity', label: 'Activity', Icon: ActivityIcon },
-]
+  { path: "overview", label: "Overview", Icon: OverviewIcon },
+  { path: "resume", label: "Resume", Icon: ResumeIcon },
+  { path: "screening", label: "Screening", Icon: ScreeningIcon },
+  { path: "assessment", label: "Assessment", Icon: AssessmentIcon },
+  { path: "audio", label: "Audio & Transcript", Icon: AudioIcon },
+  { path: "activity", label: "Activity", Icon: ActivityIcon },
+];
 
 function LoadingState() {
   return (
@@ -83,7 +143,7 @@ function LoadingState() {
         <p className="mt-3 text-sm text-slate-500">Loading candidate...</p>
       </div>
     </div>
-  )
+  );
 }
 
 function CandidateLoadState({ title, message, action, children }) {
@@ -93,32 +153,37 @@ function CandidateLoadState({ title, message, action, children }) {
       <p className="mt-2 text-sm leading-6 text-slate-600">{message}</p>
       {action || children}
     </section>
-  )
+  );
 }
 
 function getStatusUpdateError(error) {
-  return error?.response?.data?.errors?.[0]?.message
-    || error?.response?.data?.message
-    || error?.message
-    || 'Candidate status could not be updated. Try again.'
+  return (
+    error?.response?.data?.errors?.[0]?.message ||
+    error?.response?.data?.message ||
+    error?.message ||
+    "Candidate status could not be updated. Try again."
+  );
 }
 
 export function CandidateWorkspaceLayout() {
-  const { candidateId } = useParams()
-  const location = useLocation()
-  const isAudioRoute = location.pathname.endsWith('/audio')
-  const navigate = useNavigate()
-  const { logout } = useAuth()
-  const [assessmentSelection, setAssessmentSelection] = useState(null)
-  const selectedAssessmentId = assessmentSelection?.candidateId === candidateId
-    ? assessmentSelection.assessmentId
-    : ''
-  const setSelectedAssessmentId = useCallback((assessmentId) => {
-    setAssessmentSelection({ candidateId, assessmentId })
-  }, [candidateId])
-  const [audioSectionVisitedForCandidate, setAudioSectionVisitedForCandidate] = useState(
-    () => (isAudioRoute ? candidateId : ''),
-  )
+  const { candidateId } = useParams();
+  const location = useLocation();
+  const isAudioRoute = location.pathname.endsWith("/audio");
+  const navigate = useNavigate();
+  const { logout } = useAuth();
+  const [assessmentSelection, setAssessmentSelection] = useState(null);
+  const selectedAssessmentId =
+    assessmentSelection?.candidateId === candidateId
+      ? assessmentSelection.assessmentId
+      : "";
+  const setSelectedAssessmentId = useCallback(
+    (assessmentId) => {
+      setAssessmentSelection({ candidateId, assessmentId });
+    },
+    [candidateId],
+  );
+  const [audioSectionVisitedForCandidate, setAudioSectionVisitedForCandidate] =
+    useState(() => (isAudioRoute ? candidateId : ""));
   const {
     candidate,
     loading,
@@ -127,15 +192,15 @@ export function CandidateWorkspaceLayout() {
     unauthorized,
     refresh,
     updateStatus: updateCandidateStatus,
-  } = useCandidateDetails(candidateId)
+  } = useCandidateDetails(candidateId);
   const {
     resumes,
     loading: resumesLoading,
     error: resumesError,
     unauthorized: resumesUnauthorized,
     refresh: refreshResumes,
-  } = useCandidateResumes(candidateId)
-  const latestResume = resumes[0]
+  } = useCandidateResumes(candidateId);
+  const latestResume = resumes[0];
   const {
     profile,
     loading: profileLoading,
@@ -149,34 +214,51 @@ export function CandidateWorkspaceLayout() {
     parse: parseResume,
     saveReview: saveResumeReview,
     confirm: confirmResume,
-  } = useResumeProfile(candidateId, latestResume?.id)
-  const [statusSaving, setStatusSaving] = useState(false)
-  const [statusFeedback, setStatusFeedback] = useState(null)
-  const [activityRefreshVersion, setActivityRefreshVersion] = useState(0)
-  const statusRequestRef = useRef(false)
-  const candidateStatusFeedback = statusFeedback?.candidateId === candidateId
-    ? statusFeedback
-    : null
+  } = useResumeProfile(candidateId, latestResume?.id);
 
-  const activeProfile = profile?.reviewStatus === 'CONFIRMED'
-    || profile?.reviewStatus === 'IN_REVIEW'
-    ? profile.reviewedProfile
-    : profile?.proposedProfile
+  async function handleResumeParse(reprocess = false) {
+    const success = await parseResume(reprocess);
+
+    if (success) {
+      refresh();
+    }
+
+    return success;
+  }
+
+  const [statusSaving, setStatusSaving] = useState(false);
+  const [statusFeedback, setStatusFeedback] = useState(null);
+  const [activityRefreshVersion, setActivityRefreshVersion] = useState(0);
+  const statusRequestRef = useRef(false);
+  const candidateStatusFeedback =
+    statusFeedback?.candidateId === candidateId ? statusFeedback : null;
+
+  const activeProfile =
+    profile?.reviewStatus === "CONFIRMED" ||
+    profile?.reviewStatus === "IN_REVIEW"
+      ? profile.reviewedProfile
+      : profile?.proposedProfile;
 
   useEffect(() => {
     if (!unauthorized && !resumesUnauthorized && !profileUnauthorized) {
-      return
+      return;
     }
 
-    logout()
-    navigate('/login', { replace: true })
-  }, [logout, navigate, profileUnauthorized, resumesUnauthorized, unauthorized])
+    logout();
+    navigate("/login", { replace: true });
+  }, [
+    logout,
+    navigate,
+    profileUnauthorized,
+    resumesUnauthorized,
+    unauthorized,
+  ]);
 
-  const audioSectionVisited = isAudioRoute
-    || audioSectionVisitedForCandidate === candidateId
+  const audioSectionVisited =
+    isAudioRoute || audioSectionVisitedForCandidate === candidateId;
 
   if (loading) {
-    return <LoadingState />
+    return <LoadingState />;
   }
 
   if (notFound) {
@@ -192,15 +274,15 @@ export function CandidateWorkspaceLayout() {
           Back to candidates
         </Link>
       </CandidateLoadState>
-    )
+    );
   }
 
   if (error || !candidate) {
     return (
       <CandidateLoadState
         title="Candidate information could not be loaded"
-        message={error || 'The candidate record is unavailable.'}
-        action={(
+        message={error || "The candidate record is unavailable."}
+        action={
           <button
             type="button"
             onClick={refresh}
@@ -208,45 +290,45 @@ export function CandidateWorkspaceLayout() {
           >
             Try again
           </button>
-        )}
+        }
       />
-    )
+    );
   }
 
-  const basePath = `/candidates/${candidateId}/workspace`
+  const basePath = `/candidates/${candidateId}/workspace`;
 
   async function handleStatusChange(event) {
-    const nextStatus = event.target.value
+    const nextStatus = event.target.value;
     if (
-      statusRequestRef.current
-      || statusSaving
-      || nextStatus === candidate.currentStatus
+      statusRequestRef.current ||
+      statusSaving ||
+      nextStatus === candidate.currentStatus
     ) {
-      return
+      return;
     }
 
-    statusRequestRef.current = true
-    setStatusSaving(true)
-    setStatusFeedback(null)
+    statusRequestRef.current = true;
+    setStatusSaving(true);
+    setStatusFeedback(null);
     try {
-      await updateCandidateStatus(nextStatus)
-      setActivityRefreshVersion((version) => version + 1)
+      await updateCandidateStatus(nextStatus);
+      setActivityRefreshVersion((version) => version + 1);
       setStatusFeedback({
         candidateId,
-        type: 'success',
+        type: "success",
         message: `Status updated to ${CANDIDATE_STATUS_LABELS[nextStatus]}.`,
-      })
+      });
     } catch (requestError) {
       if (requestError?.response?.status !== 401) {
         setStatusFeedback({
           candidateId,
-          type: 'error',
+          type: "error",
           message: getStatusUpdateError(requestError),
-        })
+        });
       }
     } finally {
-      statusRequestRef.current = false
-      setStatusSaving(false)
+      statusRequestRef.current = false;
+      setStatusSaving(false);
     }
   }
 
@@ -269,12 +351,16 @@ export function CandidateWorkspaceLayout() {
                 {activeProfile.currentRole.title}
                 {activeProfile.currentRole.company
                   ? ` · ${activeProfile.currentRole.company}`
-                  : ''}
+                  : ""}
               </p>
             )}
             <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-600">
-              <span className="break-all">{candidate.email || 'No email provided'}</span>
-              <span className="break-all">{candidate.phone || 'No phone provided'}</span>
+              <span className="break-all">
+                {candidate.email || "No email provided"}
+              </span>
+              <span className="break-all">
+                {candidate.phone || "No phone provided"}
+              </span>
             </div>
           </div>
           <div className="flex flex-col items-start gap-2 sm:items-end">
@@ -286,8 +372,8 @@ export function CandidateWorkspaceLayout() {
                   onChange={handleStatusChange}
                   disabled={statusSaving}
                   className={`max-w-full appearance-none rounded-full py-1 pl-2.5 pr-7 text-xs font-semibold ring-1 ring-inset outline-none transition focus:ring-2 focus:ring-indigo-300 disabled:cursor-wait disabled:opacity-70 ${
-                    CANDIDATE_STATUS_STYLES[candidate.currentStatus]
-                    || 'bg-slate-100 text-slate-700 ring-slate-200'
+                    CANDIDATE_STATUS_STYLES[candidate.currentStatus] ||
+                    "bg-slate-100 text-slate-700 ring-slate-200"
                   }`}
                 >
                   {CANDIDATE_STATUSES.map((status) => (
@@ -316,15 +402,16 @@ export function CandidateWorkspaceLayout() {
                   Saving...
                 </span>
               )}
-              
             </div>
             {candidateStatusFeedback && (
               <p
-                role={candidateStatusFeedback.type === 'error' ? 'alert' : 'status'}
+                role={
+                  candidateStatusFeedback.type === "error" ? "alert" : "status"
+                }
                 className={`text-sm ${
-                  candidateStatusFeedback.type === 'error'
-                    ? 'text-rose-700'
-                    : 'text-emerald-700'
+                  candidateStatusFeedback.type === "error"
+                    ? "text-rose-700"
+                    : "text-emerald-700"
                 }`}
               >
                 {candidateStatusFeedback.message}
@@ -346,15 +433,15 @@ export function CandidateWorkspaceLayout() {
                 to={`${basePath}/${path}`}
                 end
                 onClick={() => {
-                  if (path === 'audio') {
-                    setAudioSectionVisitedForCandidate(candidateId)
+                  if (path === "audio") {
+                    setAudioSectionVisitedForCandidate(candidateId);
                   }
                 }}
                 className={({ isActive }) =>
                   `inline-flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3 py-3 text-sm font-medium transition sm:px-4 ${
                     isActive
-                      ? 'border-indigo-700 text-indigo-700'
-                      : 'border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-950'
+                      ? "border-indigo-700 text-indigo-700"
+                      : "border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-950"
                   }`
                 }
               >
@@ -367,29 +454,32 @@ export function CandidateWorkspaceLayout() {
       </div>
 
       <div className="mt-5 min-w-0">
-        <Outlet key={candidateId} context={{
-          candidate,
-          resumes,
-          latestResume,
-          resumesLoading,
-          resumesError,
-          refreshResumes,
-          profile,
-          profileLoading,
-          profileError,
-          profileUnavailable,
-          refreshProfile,
-          profileMutationBusy,
-          profileMutationError,
-          profileMutationSuccess,
-          parseResume,
-          saveResumeReview,
-          confirmResume,
-          activeProfile,
-          selectedAssessmentId,
-          setSelectedAssessmentId,
-          activityRefreshVersion,
-        }} />
+        <Outlet
+          key={candidateId}
+          context={{
+            candidate,
+            resumes,
+            latestResume,
+            resumesLoading,
+            resumesError,
+            refreshResumes,
+            profile,
+            profileLoading,
+            profileError,
+            profileUnavailable,
+            refreshProfile,
+            profileMutationBusy,
+            profileMutationError,
+            profileMutationSuccess,
+            parseResume: handleResumeParse,
+            saveResumeReview,
+            confirmResume,
+            activeProfile,
+            selectedAssessmentId,
+            setSelectedAssessmentId,
+            activityRefreshVersion,
+          }}
+        />
       </div>
       {audioSectionVisited && selectedAssessmentId && !isAudioRoute && (
         <p
@@ -402,7 +492,7 @@ export function CandidateWorkspaceLayout() {
         </p>
       )}
       {audioSectionVisited && selectedAssessmentId && (
-        <div className={isAudioRoute ? 'mt-5 min-w-0' : 'hidden'}>
+        <div className={isAudioRoute ? "mt-5 min-w-0" : "hidden"}>
           <AssessmentAudioSection
             key={`${candidateId}-${selectedAssessmentId}`}
             candidateId={candidateId}
@@ -412,5 +502,5 @@ export function CandidateWorkspaceLayout() {
         </div>
       )}
     </div>
-  )
+  );
 }
